@@ -13,6 +13,8 @@ import {
   RadioGroup,
   DoughnutCard,
   BinaryToggle,
+  MetricSnapshot,
+  MetricScorecard,
   type Metric
 } from '@/components'
 import {
@@ -152,6 +154,11 @@ const RATIFICATION_OVERVIEW_METRIC_ITEMS: Array<{
   value: metric
 }))
 
+// Metrics every lifecycle stage has, for the at-a-glance scorecard.
+const SCORECARD_METRICS = ['hhi', 'gini', 'shannon_entropy'].map((key) =>
+  GOVERNANCE_PROPOSAL_METRICS.find((m) => m.metric === key)!
+)
+
 const APPROVER_SCOPE_ITEMS: Array<{
   label: string
   value: GovernanceRatificationApproverScope
@@ -199,7 +206,8 @@ function GovernanceMetricsGrid({
   headerControl,
   tooltipExtraLines,
   tooltipEmptyLabel,
-  selectedSystems
+  selectedSystems,
+  snapshot = false
 }: {
   metrics: Metric[]
   data: DataEntry[]
@@ -211,9 +219,22 @@ function GovernanceMetricsGrid({
   tooltipExtraLines?: (point: DataEntry) => string[]
   tooltipEmptyLabel?: (point: DataEntry) => string | null
   selectedSystems?: Set<string>
+  // Show the per-chain snapshot panel above the charts.
+  snapshot?: boolean
 }) {
   return (
     <>
+      {snapshot && !error && (
+        <MetricSnapshot
+          layer="governance"
+          metrics={metrics}
+          data={data}
+          loading={loading}
+          selectedLedgers={selectedSystems}
+          contextLines={tooltipExtraLines}
+          emptyLabel={tooltipEmptyLabel}
+        />
+      )}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
         {!error &&
           metrics.map((metric) => (
@@ -335,8 +356,61 @@ export function Governance() {
         onSelectionChange={handleSelectionChange}
         label="Platforms"
       />
+      <MetricScorecard
+        layer="governance"
+        title="Governance at a glance"
+        info="The latest HHI, Gini and Shannon entropy for each lifecycle stage and chain, with the change since the previous year (green = less concentrated, red = more concentrated). A small year next to a value means that series ends earlier. Each stage uses the role or approver scope currently selected in its section. Click a stage to jump to its charts."
+        rowHeader="Stage"
+        systems={governanceSystems.filter((chain) =>
+          selectedSystems.has(chain)
+        )}
+        metrics={SCORECARD_METRICS}
+        rows={[
+          {
+            id: 'community',
+            targetId: 'governance-community',
+            label: 'Community discussion',
+            sublabel: 'Deliberation',
+            filters: [{ label: 'Role', value: selectedCommunityRole.label }],
+            data: communityDiscussionData,
+            loading: communityDiscussionLoading,
+            ledgersFor: getDiscussionSourcesForLedger
+          },
+          {
+            id: 'github',
+            targetId: 'governance-github',
+            label: 'GitHub activity',
+            sublabel: 'Stage 1 · Ideation (formal review)',
+            filters: [{ label: 'Role', value: selectedGithubRole.label }],
+            data: githubData,
+            loading: githubLoading
+          },
+          {
+            id: 'proposal',
+            targetId: 'governance-proposal',
+            label: 'Proposal authorship',
+            sublabel: 'Stage 2 · Proposal',
+            filters: [{ label: 'Role', value: 'Author' }],
+            data: proposalData,
+            loading: proposalLoading
+          },
+          {
+            id: 'ratification',
+            targetId: 'governance-ratification',
+            label: 'Ratification approvals',
+            sublabel: 'Stage 3 · Ratification',
+            filters: [
+              { label: 'Scope', value: selectedApproverScope.label },
+              { label: 'Status', value: selectedPrStatus.label }
+            ],
+            data: ratificationDecentralisationData,
+            loading: ratificationDecentralisationLoading
+          }
+        ]}
+      />
       {/* Start - Community Discussion Decentralisation Merics*/}
       <MetricsTopCard
+        id="governance-community"
         title={'Community Discussion Decentralisation'}
         description={
           <>
@@ -368,6 +442,7 @@ export function Governance() {
         loading={communityDiscussionLoading}
         error={communityDiscussionError}
         keyPrefix="community"
+        snapshot
         timeUnit="year"
         selectedSystems={allowedDiscussionSources}
         tooltipExtraLines={(point) =>
@@ -380,6 +455,7 @@ export function Governance() {
       {/* Ends - Community Discussion Decentralisation Merics*/}
       {/* Start - GitHub Decentralisation Merics*/}
       <MetricsTopCard
+        id="governance-github"
         title={'GitHub Activity Decentralisation'}
         description={
           <>
@@ -411,6 +487,7 @@ export function Governance() {
         loading={githubLoading}
         error={githubError}
         keyPrefix="github"
+        snapshot
         timeUnit="year"
         selectedSystems={selectedSystems}
         tooltipExtraLines={(point) =>
@@ -424,6 +501,7 @@ export function Governance() {
       /* Start - Proposal
       Decentralisation Merics*/}
       <MetricsTopCard
+        id="governance-proposal"
         title={'Proposal Authorship Decentralisation'}
         description={
           <>
@@ -445,6 +523,7 @@ export function Governance() {
         loading={proposalLoading}
         error={proposalError}
         keyPrefix="proposal"
+        snapshot
         timeUnit="year"
         selectedSystems={selectedSystems}
         tooltipExtraLines={proposalTooltipLines}
@@ -543,6 +622,7 @@ export function Governance() {
       {/* Ends - Ratification Overview Metrics */}
       {/* Start - Ratification Approver Concentration */}
       <MetricsTopCard
+        id="governance-ratification"
         title={'Ratification Approver Concentration'}
         description={
           <>
@@ -586,6 +666,7 @@ export function Governance() {
         loading={ratificationDecentralisationLoading}
         error={ratificationDecentralisationError}
         keyPrefix="ratification-decentralisation"
+        snapshot
         timeUnit="year"
         selectedSystems={selectedSystems}
         tooltipExtraLines={(point) =>

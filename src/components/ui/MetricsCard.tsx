@@ -11,6 +11,8 @@ export type Series = { label: string; data: DataEntry[] }
 export interface Metric {
   metric: string
   title: string
+  // Label for compact panels; derived from title when absent.
+  shortTitle?: string
   description?: string
   decimals?: number
   // control y-axis decimal places for charts rendered from this metric (undefined -> round integers)
