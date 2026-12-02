@@ -14,9 +14,19 @@ import {
 } from 'chart.js'
 import { useChartData, useExportChart } from '@/hooks'
 import { RangeSlider } from '@/components'
-import { createWatermarkPlugin, type LayerType, CHART_FONT, getChartThemeTokens } from '@/utils'
+import {
+  createWatermarkPlugin,
+  type LayerType,
+  CHART_FONT,
+  getChartThemeTokens
+} from '@/utils'
+import { LAYER_CONFIG, type LayerChartConfig } from '@/config/layers'
 import { ThemeContext } from '@/contexts'
 import type { DataEntry } from '@/utils/types'
+import {
+  createHtmlTooltipHandler,
+  type HtmlTooltipOptions
+} from './chartHtmlTooltip'
 
 import 'chartjs-adapter-date-fns'
 import { format } from 'date-fns'
@@ -48,8 +58,14 @@ type LineProps = {
   tooltipDecimals?: number
   yAxisDecimals?: number | null
   multiAxis?: MultiAxisConfig
+  // Unselected ledgers stay in the legend but start hidden/struck-through.
   selectedSystems?: Set<string>
-  onSystemToggle?: (system: string) => void
+  // Extra tooltip lines per point, under that ledger's value line.
+  tooltipExtraLines?: (raw: DataEntry) => string[]
+  // HTML tooltip only (see chartHtmlTooltip.ts): header text, and the reason
+  // shown for a ledger with an empty value at the hovered period.
+  metricTitle?: string
+  tooltipEmptyLabel?: (raw: DataEntry) => string | null
 }
 
 export function LineChart({
@@ -63,13 +79,16 @@ export function LineChart({
   yAxisDecimals,
   multiAxis,
   selectedSystems,
-  onSystemToggle
+  tooltipExtraLines,
+  metricTitle,
+  tooltipEmptyLabel
 }: LineProps) {
   const { theme: resolvedTheme } = useContext(ThemeContext)
   const { chartData, sliderValue, sliderRange, setSliderValue } = useChartData(
     metric,
     type,
-    csvData
+    csvData,
+    selectedSystems
   )
   const exportChart = useExportChart()
   const chartRef = useRef<HTMLCanvasElement | null>(null)
@@ -98,7 +117,9 @@ export function LineChart({
         return Number.isFinite(y) ? [{ x: entry.date, y }] : []
       })
 
-    const datasets: ChartDataset<'line', { x: Date; y: number }[]>[] = [
+    // y: number | null to match LedgerDataset's data shape (common.ts) - chartData
+    // can fall through to that type above when multiAxis/csvData aren't set.
+    const datasets: ChartDataset<'line', { x: Date; y: number | null }[]>[] = [
       {
         label: leftLabel,
         data: leftAxisData,
@@ -186,6 +207,17 @@ export function LineChart({
   const options = useMemo(() => {
     if (!resolvedTheme || !chartData) return undefined
 
+    const layerChart = LAYER_CONFIG[type].chart
+    const htmlTooltip: HtmlTooltipOptions | undefined =
+      layerChart.htmlTooltip && !multiAxis
+        ? {
+            metricTitle,
+            formatValue: (value) => formatTooltipValue(value, tooltipDecimals),
+            extraLines: tooltipExtraLines,
+            emptyLabel: tooltipEmptyLabel
+          }
+        : undefined
+
     return getChartOptions(
       metric,
       resolvedTheme,
@@ -194,10 +226,14 @@ export function LineChart({
       tooltipDecimals,
       yAxisDecimals,
       multiAxis,
-      onSystemToggle,
-      selectedSystems
+      tooltipExtraLines,
+      htmlTooltip,
+      layerChart
     )
   }, [
+    type,
+    metricTitle,
+    tooltipEmptyLabel,
     metric,
     resolvedTheme,
     timeUnit,
@@ -206,8 +242,7 @@ export function LineChart({
     tooltipDecimals,
     yAxisDecimals,
     multiAxis,
-    onSystemToggle,
-    selectedSystems
+    tooltipExtraLines
   ])
 
   // Re-register plugin when theme changes
@@ -238,9 +273,10 @@ export function LineChart({
     <div className="space-y-3">
       <div className="aspect-video">
         <Line
+          // Remount on selectedSystems change so it always wins over a stale per-chart legend click.
           key={`chart-${metric}-${resolvedTheme}-${
             multiAxis ? 'multi' : 'single'
-          }`}
+          }-${selectedSystems ? [...selectedSystems].sort().join(',') : ''}`}
           data={{
             labels: finalChartData?.labels,
             datasets: finalChartData?.datasets || []
@@ -342,6 +378,15 @@ function LineChartSkeleton() {
 }
 
 // Enhanced getChartOptions function with multi-axis support
+function formatTooltipValue(value: number, decimals?: number): string {
+  return typeof decimals === 'number'
+    ? value.toLocaleString(undefined, {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      })
+    : String(value)
+}
+
 function getChartOptions(
   metric: string,
   theme: string,
@@ -350,13 +395,15 @@ function getChartOptions(
   tooltipDecimals?: number,
   yAxisDecimals?: number | null,
   multiAxis?: MultiAxisConfig,
-  onSystemToggle?: (system: string) => void,
-  selectedSystems?: Set<string>
+  tooltipExtraLines?: (raw: DataEntry) => string[],
+  htmlTooltip?: HtmlTooltipOptions,
+  layerChart?: LayerChartConfig
 ): ChartOptions<'line'> {
   const t = getChartThemeTokens(theme)
 
   const baseOptions: ChartOptions<'line'> = {
     responsive: true,
+    spanGaps: layerChart?.spanGaps ?? false,
     maintainAspectRatio: false,
     animation: {
       duration: 1000,
@@ -367,6 +414,9 @@ function getChartOptions(
       tooltip: {
         mode: 'x',
         intersect: false,
+        ...(htmlTooltip
+          ? { enabled: false, external: createHtmlTooltipHandler(htmlTooltip) }
+          : {}),
         backgroundColor: t.tooltipBg,
         titleColor: t.tooltipTitle,
         bodyColor: t.tooltipBody,
@@ -377,6 +427,7 @@ function getChartOptions(
         titleFont: { family: CHART_FONT, size: 12, weight: 'bold' },
         bodyFont: { family: CHART_FONT, size: 11 },
         filter(item, index, items) {
+          if (item.parsed.y === null) return false
           return items.findIndex((i) => i.datasetIndex === item.datasetIndex) === index
         },
         callbacks: {
@@ -395,41 +446,28 @@ function getChartOptions(
             if (value === null || value === undefined) return ''
             const label = context.dataset.label || ''
 
-            const formatted =
-              typeof tooltipDecimals === 'number'
-                ? value.toLocaleString(undefined, {
-                    minimumFractionDigits: tooltipDecimals,
-                    maximumFractionDigits: tooltipDecimals
-                  })
-                : value
+            const formatted = formatTooltipValue(value, tooltipDecimals)
 
-            return `${label}: ${formatted}`
+            const line = `${label}: ${formatted}`
+            if (!tooltipExtraLines) return line
+
+            const point = context.dataset.data[context.dataIndex] as
+              | { raw?: DataEntry }
+              | undefined
+            const extra = point?.raw ? tooltipExtraLines(point.raw) : []
+            return extra.length > 0 ? [line, ...extra.map((e) => `  ${e}`)] : line
           }
         }
       },
       legend: {
         display: true,
         position: 'top' as const,
+        // Default onClick: hides that dataset + strikes its label, locally.
         labels: {
           color: t.tickColor,
           usePointStyle: true,
           pointStyle: multiAxis ? 'line' : 'circle',
           font: { family: CHART_FONT, size: 12 }
-        },
-        onClick: (_event, legendItem, legend) => {
-          if (
-            onSystemToggle &&
-            selectedSystems &&
-            typeof legendItem.datasetIndex === 'number'
-          ) {
-            const dataset = legend.chart.data.datasets[legendItem.datasetIndex]
-            if (dataset && dataset.label) {
-              const systemName = dataset.label
-                .toLowerCase()
-                .replace(/\\s+/g, '_')
-              onSystemToggle(systemName)
-            }
-          }
         }
       }
     },
@@ -447,6 +485,9 @@ function getChartOptions(
           }
         },
         ticks: {
+          // Governance: ticks on the data dates, so every point sits on a
+          // gridline (e.g. half-yearly Jun/Dec).
+          ...(layerChart?.ticksOnData ? { source: 'data' as const } : {}),
           color: t.tickColor,
           font: { family: CHART_FONT, size: 11 }
         },
@@ -479,14 +520,18 @@ function getChartOptions(
         ...(padYAxis
           ? {
               afterDataLimits(scale) {
-                const values = scale.chart.data.datasets.flatMap((ds) =>
-                  ds.data.map((p) => {
-                    if (typeof p === 'number') return p
-                    if (typeof p === 'object' && p !== null && 'y' in p)
-                      return Number((p as { y: number }).y)
-                    return 0
-                  })
-                )
+                const values = scale.chart.data.datasets
+                  .flatMap((ds) =>
+                    ds.data.map((p) => {
+                      if (typeof p === 'number') return p
+                      if (typeof p === 'object' && p !== null && 'y' in p)
+                        return (p as { y: number | null }).y
+                      return 0
+                    })
+                  )
+                  // Null points are gaps (no value), not zeros - exclude
+                  // them so they don't skew the padded range.
+                  .filter((v): v is number => v !== null)
                 const min = Math.min(...values)
                 const max = Math.max(...values)
                 const pad = (max - min || 1) * 0.25

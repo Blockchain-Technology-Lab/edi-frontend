@@ -3,6 +3,7 @@ import { useId } from 'react'
 interface RadioItem {
   label: string
   value: string
+  disabled?: boolean
 }
 
 interface RadioGroupProps {
@@ -12,7 +13,6 @@ interface RadioGroupProps {
   label?: string
   stacked?: boolean
   fullHeight?: boolean
-  twoColumnDesktop?: boolean
 }
 
 export function RadioGroup({
@@ -21,49 +21,50 @@ export function RadioGroup({
   onChange,
   label,
   stacked = false,
-  fullHeight = false,
-  twoColumnDesktop = false
+  fullHeight = false
 }: RadioGroupProps) {
   const groupId = useId()
-
-  const optionsClassName = stacked
-    ? 'flex flex-col gap-2.5'
-    : twoColumnDesktop
-      ? 'grid grid-cols-1 lg:grid-cols-2 gap-2.5'
-      : 'flex flex-wrap gap-3'
 
   return (
     <div className={fullHeight ? 'flex flex-col' : ''}>
       {label && (
-        <p className="text-[11px] font-semibold text-base-content/50 uppercase tracking-[0.12em] mb-3">
+        <p className="text-[11px] font-semibold text-base-content/50 uppercase tracking-[0.12em] mb-2.5">
           {label}
         </p>
       )}
-      <div className={optionsClassName}>
+      <div className={stacked ? 'flex flex-col gap-1' : 'flex flex-wrap gap-x-4 gap-y-1'}>
         {items.map((item) => {
           const isSelected = selectedItem?.value === item.value
+          const isDisabled = item.disabled ?? false
           return (
             <label
               key={item.value}
-              className={`flex items-center gap-2.5 cursor-pointer group${twoColumnDesktop ? ' w-full' : ''}`}
+              className={`flex items-center gap-2 py-1.5 group ${
+                isDisabled ? 'cursor-not-allowed' : 'cursor-pointer'
+              }`}
             >
               <input
                 type="radio"
                 name={groupId}
                 value={item.value}
                 checked={isSelected}
+                disabled={isDisabled}
                 onChange={() => onChange(item)}
                 className="sr-only peer"
               />
               <span
                 className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-all duration-150
-                  ${isSelected ? 'border-primary' : 'border-base-content/25 group-hover:border-base-content/40'}`}
+                  ${isDisabled ? 'border-base-content/15' : isSelected ? 'border-primary' : 'border-base-content/25 group-hover:border-base-content/40'}`}
               >
-                {isSelected && <span className="w-2 h-2 rounded-full bg-primary" />}
+                {isSelected && (
+                  <span
+                    className={`w-2 h-2 rounded-full ${isDisabled ? 'bg-base-content/25' : 'bg-primary'}`}
+                  />
+                )}
               </span>
               <span
-                className={`text-sm transition-colors duration-150
-                  ${isSelected ? 'text-base-content font-medium' : 'text-base-content/60 group-hover:text-base-content/80'}`}
+                className={`text-sm whitespace-nowrap transition-colors duration-150
+                  ${isDisabled ? 'text-base-content/30' : isSelected ? 'text-base-content font-medium' : 'text-base-content/60 group-hover:text-base-content/80'}`}
               >
                 {item.label}
               </span>
