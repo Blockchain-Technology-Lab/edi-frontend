@@ -29,29 +29,96 @@ export function formatPeriodKey(period: number, unit: PanelPeriod): string {
   )
 }
 
-// One ledger's series for a metric, oldest first, one point per period (the
-// last entry in it). Empty CSV values stay null, so "no data" isn't a 0.
+// Each ledger's entries, one per period (the last entry in it), oldest
+// first. Built in one pass and cached per data array, so panels with many
+// cells don't re-scan large datasets.
+type LedgerPeriods = Map<string, { period: number; raw: DataEntry }[]>
+const periodIndexCache = new WeakMap<
+  DataEntry[],
+  Partial<Record<PanelPeriod, LedgerPeriods>>
+>()
+
+function getLedgerPeriods(data: DataEntry[], unit: PanelPeriod) {
+  const cached = periodIndexCache.get(data)?.[unit]
+  if (cached) return cached
+  const byLedger = new Map<string, Map<number, DataEntry>>()
+  ;[...data]
+    .sort((a, b) => a.date.getTime() - b.date.getTime())
+    .forEach((entry) => {
+      if (!entry.ledger) return
+      let periods = byLedger.get(entry.ledger)
+      if (!periods) byLedger.set(entry.ledger, (periods = new Map()))
+      periods.set(getPeriodKey(entry.date, unit), entry)
+    })
+  const index: LedgerPeriods = new Map(
+    [...byLedger].map(([ledger, periods]) => [
+      ledger,
+      [...periods].map(([period, raw]) => ({ period, raw }))
+    ])
+  )
+  periodIndexCache.set(data, {
+    ...periodIndexCache.get(data),
+    [unit]: index
+  })
+  return index
+}
+
+// One ledger's series for a metric, oldest first, one point per period.
+// Empty CSV values stay null, so "no data" isn't a 0.
 export function getPeriodSeries(
   data: DataEntry[],
   ledger: string,
   metric: string,
   unit: PanelPeriod = 'year'
 ): PeriodPoint[] {
-  const byPeriod = new Map<number, PeriodPoint>()
-  data
-    .filter((entry) => entry.ledger === ledger)
-    .sort((a, b) => a.date.getTime() - b.date.getTime())
-    .forEach((entry) => {
-      const period = getPeriodKey(entry.date, unit)
-      const value = entry[metric]
-      byPeriod.set(period, {
+  return (getLedgerPeriods(data, unit).get(ledger) ?? []).map(
+    ({ period, raw }) => {
+      const value = raw[metric]
+      return {
         period,
         label: formatPeriodKey(period, unit),
         value: typeof value === 'number' && !isNaN(value) ? value : null,
-        raw: entry
-      })
-    })
-  return [...byPeriod.values()]
+        raw
+      }
+    }
+  )
+}
+
+// What a change is measured against: the previous period with data, or
+// the same period a year earlier (steadier for monthly data).
+export type PanelCompare = 'previous' | 'year-ago'
+
+export type Comparison = {
+  point?: PeriodPoint & { value: number }
+  // Shown when there's nothing to compare with.
+  missing: string
+}
+
+export function getComparison(
+  series: PeriodPoint[],
+  index: number,
+  compare: PanelCompare,
+  unit: PanelPeriod
+): Comparison {
+  const hasValue = (p?: PeriodPoint): p is PeriodPoint & { value: number } =>
+    p !== undefined && p.value !== null
+  if (compare === 'year-ago') {
+    const target = series[index].period - (unit === 'month' ? 12 : 1)
+    const point = series.find((p) => p.period === target)
+    return {
+      point: hasValue(point) ? point : undefined,
+      missing: `No data in ${formatPeriodKey(target, unit)}`
+    }
+  }
+  const point = series.slice(0, index).reverse().find(hasValue)
+  return { point, missing: `First ${unit}` }
+}
+
+// How a comparison reads in panel help text.
+export function describeComparison(compare: PanelCompare): string {
+  return compare === 'year-ago'
+    ? 'the same period a year earlier'
+    : 'the previous period with data'
 }
 
 // Every period that has an entry for one of the ledgers, oldest first.
@@ -67,6 +134,18 @@ export function getPeriods(
         .map((d) => getPeriodKey(d.date, unit))
     )
   ].sort((a, b) => a - b)
+}
+
+// Metrics a panel can show: single-axis ones, optionally narrowed to ids
+// (in the order given).
+export function getPanelMetrics<
+  M extends { metric: string; multiAxis?: unknown }
+>(metrics: readonly M[], ids?: string[]): M[] {
+  const single = metrics.filter((m) => !m.multiAxis)
+  if (!ids) return single
+  return ids
+    .map((id) => single.find((m) => m.metric === id))
+    .filter((m): m is M => m !== undefined)
 }
 
 // Ledgers in first-appearance order (the same order as the chart legend).
@@ -85,6 +164,11 @@ export function formatMetricValue(value: number, decimals = 2): string {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals
   })
+}
+
+// A 0-1 share as "52.7%".
+export function formatShare(share: number): string {
+  return `${formatMetricValue(share * 100, 1)}%`
 }
 
 export function getMetricScale(metric: string): MetricScale | undefined {
@@ -118,7 +202,8 @@ export function describeMetricBand(metric: string, band: MetricBand): string {
   return `${n(lower ?? 0)} to ${n(upper ?? 0)}`
 }
 
-// Short column label: an explicit shortTitle, else a bracketed abbreviation
+// Short column label: an explicit shortTitle, else "CRn" for an
+// n-concentration ratio, else a bracketed abbreviation
 // ("... Index (HHI)" -> "HHI"), else the title without "coefficient",
 // "Shannon" or a bracketed note ("CR1 (top approver share)" -> "CR1").
 export function getShortMetricTitle(metric: {
@@ -126,10 +211,30 @@ export function getShortMetricTitle(metric: {
   shortTitle?: string
 }): string {
   if (metric.shortTitle) return metric.shortTitle
+  // "1-concentration ratio" -> "CR1".
+  const ratio = metric.title.match(/^(\d+)-concentration ratio$/i)?.[1]
+  if (ratio) return `CR${ratio}`
   const abbr = metric.title.match(/\(([A-Z0-9-]+)\)$/)?.[1]
   if (abbr) return abbr
   return metric.title
     .replace(/ \(.*\)$/, '')
     .replace(/ coefficient$/i, '')
     .replace(/^Shannon /, '')
+}
+
+// A ledger's most recent non-empty value of a metric, with its date.
+export function getLatestValue(
+  data: DataEntry[],
+  ledger: string,
+  metric: string
+): { value: number; date: Date } | undefined {
+  let latest: { value: number; date: Date } | undefined
+  for (const entry of data) {
+    const value = entry[metric]
+    if (entry.ledger !== ledger || typeof value !== 'number' || isNaN(value))
+      continue
+    if (!latest || entry.date > latest.date)
+      latest = { value, date: entry.date }
+  }
+  return latest
 }

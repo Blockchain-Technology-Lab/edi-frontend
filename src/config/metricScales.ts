@@ -6,6 +6,8 @@ export type MetricTone = 'success' | 'warning' | 'error'
 
 export type MetricBand = {
   label: string
+  // For tight spaces (e.g. compact tables); the full label shows on hover.
+  shortLabel?: string
   tone: MetricTone
   // The band holds while value < below, or value <= atMost. Bands are checked
   // in order; leave both out on the last one.
@@ -29,9 +31,19 @@ export const METRIC_SCALES: Record<string, MetricScale> = {
   hhi: {
     higherIs: 'more-concentrated',
     bands: [
-      { label: 'Unconcentrated', tone: 'success', below: 1500 },
-      { label: 'Moderately concentrated', tone: 'warning', atMost: 2500 },
-      { label: 'Highly concentrated', tone: 'error' }
+      {
+        label: 'Unconcentrated',
+        shortLabel: 'Low',
+        tone: 'success',
+        below: 1500
+      },
+      {
+        label: 'Moderately concentrated',
+        shortLabel: 'Moderate',
+        tone: 'warning',
+        atMost: 2500
+      },
+      { label: 'Highly concentrated', shortLabel: 'High', tone: 'error' }
     ]
     // bandsSource: 'US DOJ/FTC Horizontal Merger Guidelines (2010)'
   },

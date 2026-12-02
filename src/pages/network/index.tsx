@@ -2,9 +2,11 @@ import {
   DistributionCard,
   DoughnutTopCard,
   LayerTopCard,
+  LayerPanels,
   MetricsCard,
   MetricsTopCard,
   DoughnutCard,
+  TopShareList,
   BarChart,
   SystemSelector
 } from '@/components'
@@ -15,6 +17,7 @@ import { networkContributorRoute } from '@/router'
 import {
   useContributorSectionNavigation,
   useNetworkCsv,
+  useNetworkTopOrganisations,
   usePersistedSystemSelection
 } from '@/hooks'
 import { getNetworkDoughnutCsvFileName, NETWORK_METRICS } from '@/utils/network'
@@ -23,7 +26,10 @@ import {
   NETWORK_DOUGHNUT_LEDGERS,
   NETWORK_LEDGERS,
   ORG_DISTRIBUTOR,
-  getOrderedSystemsForLayer
+  getOrderedSystemsForLayer,
+  getBarLedgerColor,
+  getBarLedgerDisplayName,
+  getLatestValue
 } from '@/utils'
 import { LAYER_CONFIG } from '@/config/layers'
 
@@ -51,6 +57,41 @@ export function Network() {
     const fallback = DEFAULT_NETWORK_SYSTEMS
     return orderedSystems.length > 0 ? orderedSystems : fallback
   }, [orgData])
+
+  const nodeTotal = nodesData.reduce((sum, d) => sum + d.nodes, 0)
+
+  const {
+    topOrganisations,
+    loading: topOrganisationsLoading,
+    error: topOrganisationsError
+  } = useNetworkTopOrganisations()
+  // Name from the distribution CSVs; share from the CR1 metric
+  // (max_power_ratio), the same numbers the charts and tables show.
+  const topOrganisationItems = useMemo(
+    () =>
+      topOrganisations.flatMap((t) => {
+        const cr1 = getLatestValue(orgData, t.ledger, 'max_power_ratio')
+        if (!cr1) return []
+        const name = getBarLedgerDisplayName(t.ledger)
+        const notes = [
+          t.organisation.toLowerCase() === 'unknown' &&
+            `The largest group is ${name} nodes whose organisation isn't identified.`,
+          t.torShare >= 0.01 &&
+            `${Math.round(t.torShare * 100)}% of ${name} nodes use Tor; as in the metrics, they're spread across the observed organisations.`
+        ].filter(Boolean)
+        return [
+          {
+            key: t.ledger,
+            label: name,
+            color: getBarLedgerColor(t.ledger),
+            entity: t.organisation,
+            share: cr1.value,
+            note: notes.length ? notes.join(' ') : undefined
+          }
+        ]
+      }),
+    [topOrganisations, orgData]
+  )
 
   const { selectedSystems, handleSelectionChange } = usePersistedSystemSelection(
     SYSTEMS_STORAGE_KEY,
@@ -85,13 +126,32 @@ export function Network() {
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* Side by side when both fit at a readable width, else stacked. */}
+      <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))]">
         <BarChart
           title="Number of full nodes"
           data={nodesData}
           loading={loading}
           description="The following graph represents the number of nodes participating in the network."
+          meta={
+            nodeTotal > 0 && (
+              <>
+                <span className="font-semibold text-base-content tabular-nums">
+                  {nodeTotal.toLocaleString('en-GB')}
+                </span>{' '}
+                nodes
+              </>
+            )
+          }
         />
+        {!topOrganisationsError && (
+          <TopShareList
+            title="Largest organisation per platform"
+            info="The organisation running the most nodes on each platform, most concentrated first. The share is the 1-concentration ratio (CR1) from the metrics below, so the numbers match. As in the metrics, Tor nodes are spread across the observed organisations."
+            loading={topOrganisationsLoading || loading}
+            items={topOrganisationItems}
+          />
+        )}
         {error && <div className="text-error mt-2">{error.message}</div>}
       </div>
       <MetricsTopCard
@@ -106,6 +166,16 @@ export function Network() {
         selectedSystems={selectedSystems}
         onSelectionChange={handleSelectionChange}
         label="Platforms"
+      />
+
+      <LayerPanels
+        layer="network"
+        metrics={NETWORK_METRICS}
+        data={orgData}
+        loading={loading}
+        error={error}
+        systems={networkSystems}
+        selectedSystems={selectedSystems}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">

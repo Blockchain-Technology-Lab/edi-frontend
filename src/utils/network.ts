@@ -215,6 +215,72 @@ export async function loadNetworkBarCsvData(
   return parseNetworkBarCsv(text, filePath)
 }
 
+// --- Largest organisation per platform ---
+
+// The name of each platform's largest organisation, from the distribution
+// CSVs. Its share comes from the CR1 metric (max_power_ratio), so it always
+// matches the charts and tables.
+export type NetworkTopOrganisation = {
+  ledger: string
+  organisation: string
+  // Share of all nodes that run over Tor (0-1).
+  torShare: number
+}
+
+// Only Tor is set aside, as in the methodology (its nodes are spread
+// proportionally across the observed organisations).
+const TOR_LABEL = 'tor'
+
+// "Organizations,<date>" header, then "<organisation>,<nodes>" rows.
+function parseNetworkOrganisationsCsv(csv: string) {
+  const [, ...rows] = csv.trim().split('\n')
+  return rows
+    .map((row) => {
+      const i = row.lastIndexOf(',')
+      return { name: row.slice(0, i).trim(), nodes: Number(row.slice(i + 1)) }
+    })
+    .filter((e) => e.name && Number.isFinite(e.nodes))
+}
+
+export function getTopOrganisation(
+  ledger: string,
+  csv: string
+): NetworkTopOrganisation | undefined {
+  const entries = parseNetworkOrganisationsCsv(csv)
+  const total = entries.reduce((sum, e) => sum + e.nodes, 0)
+  const isTor = (e: { name: string }) => e.name.toLowerCase() === TOR_LABEL
+  const tor = entries.filter(isTor).reduce((sum, e) => sum + e.nodes, 0)
+  const top = entries
+    .filter((e) => !isTor(e))
+    .reduce<(typeof entries)[number] | undefined>(
+      (best, e) => (!best || e.nodes > best.nodes ? e : best),
+      undefined
+    )
+  if (!top) return undefined
+  return {
+    ledger,
+    organisation: top.name,
+    torShare: total ? tor / total : 0
+  }
+}
+
+export async function loadNetworkTopOrganisations(
+  ledgers: string[]
+): Promise<NetworkTopOrganisation[]> {
+  const results = await Promise.all(
+    ledgers.map(async (ledger) => {
+      const path = getNetworkDoughnutCsvFileName(ledger)
+      const text = await fetchCsvText(
+        path,
+        `Failed to fetch organisations CSV at ${path}`,
+        'Unknown error loading organisations CSV'
+      )
+      return getTopOrganisation(ledger, text)
+    })
+  )
+  return results.filter((r): r is NetworkTopOrganisation => r !== undefined)
+}
+
 export const NETWORK_DEFAULT_BAR_COLOUR = '#2563eb' // fallback blue
 
 export function prepareBarChartData(data: NetworkBarEntry[]) {

@@ -226,3 +226,44 @@ const countryColorMapper = new CountryColorMapper()
 export function getCountryColors(countries: string[]): string[] {
   return countries.map((country) => countryColorMapper.getColor(country))
 }
+
+export type CountryRank = {
+  country: string
+  nodes: number
+  // Share of all nodes with a known country (0-1).
+  share: number
+  // Nodes per platform, largest first.
+  breakdown: { ledger: string; nodes: number }[]
+}
+
+// Countries by node count, largest first: the top `limit`, and what's left.
+export function rankCountries(
+  mapData: Record<string, number>,
+  breakdown: Record<string, Record<string, number>> = {},
+  limit = 10
+) {
+  const total = Object.values(mapData).reduce((sum, n) => sum + n, 0)
+  const ranked: CountryRank[] = Object.entries(mapData)
+    .filter(([, nodes]) => nodes > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([country, nodes]) => ({
+      country,
+      nodes,
+      share: total ? nodes / total : 0,
+      breakdown: Object.entries(breakdown[country] ?? {})
+        .map(([ledger, n]) => ({ ledger, nodes: n }))
+        .sort((a, b) => b.nodes - a.nodes)
+    }))
+  const rest = ranked.slice(limit)
+  const others = rest.reduce((sum, c) => sum + c.nodes, 0)
+  return {
+    total,
+    countries: ranked.length,
+    top: ranked.slice(0, limit),
+    others: {
+      countries: rest.length,
+      nodes: others,
+      share: total ? others / total : 0
+    }
+  }
+}

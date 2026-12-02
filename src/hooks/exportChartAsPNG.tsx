@@ -1,4 +1,26 @@
 import { useCallback } from 'react'
+import { Chart } from 'chart.js'
+
+// Width of exported images (4K).
+export const EXPORT_MAX_WIDTH = 3840
+
+// Re-draws a Chart.js chart at a pixel density high enough for `width`, so
+// the export is rendered at full resolution rather than upscaled from the
+// on-screen bitmap. Returns a function that restores the on-screen render.
+function renderAtWidth(chart: Chart, width: number) {
+  const previous = chart.options.devicePixelRatio
+  chart.options.devicePixelRatio = Math.max(
+    width / chart.width,
+    window.devicePixelRatio || 1
+  )
+  chart.resize()
+  chart.update('none')
+  return () => {
+    chart.options.devicePixelRatio = previous
+    chart.resize()
+    chart.update('none')
+  }
+}
 
 interface ExportOptions {
   watermarkSrc?: string
@@ -17,6 +39,10 @@ export function useExportChart() {
     ) => {
       if (chartRef.current) {
         const canvas = chartRef.current
+        const chart = Chart.getChart(canvas)
+        const restore = chart
+          ? renderAtWidth(chart, EXPORT_MAX_WIDTH)
+          : undefined
         const ctx = canvas.getContext('2d')
 
         if (ctx) {
@@ -29,7 +55,7 @@ export function useExportChart() {
           const extraHeight = 0 // Extra space for text
 
           // Define 4K target resolution
-          const maxWidth = 3840 // 4K width
+          const maxWidth = EXPORT_MAX_WIDTH
           const maxHeight = 2160 // 4K height
 
           // Calculate the aspect ratio of the original chart
@@ -69,6 +95,7 @@ export function useExportChart() {
             hdCtx.scale(scale, scale)
 
             // Draw the chart at correct proportions, ensuring no cropping
+            hdCtx.imageSmoothingQuality = 'high'
             hdCtx.drawImage(
               canvas,
               0,
@@ -76,6 +103,8 @@ export function useExportChart() {
               originalWidth,
               originalHeight
             )
+            // Back to the on-screen resolution now the copy is made.
+            restore?.()
 
             // Add watermark if provided
             if (options?.watermarkSrc) {

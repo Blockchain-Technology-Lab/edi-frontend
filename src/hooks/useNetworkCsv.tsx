@@ -4,8 +4,9 @@ import {
   loadNetworkOrganizationsCsvData,
   loadNetworkBarCsvData,
   getNetworkFullNodes,
+  loadNetworkTopOrganisations,
 } from '@/utils/network'
-import { NETWORK_LEDGERS } from '@/utils'
+import { NETWORK_DOUGHNUT_LEDGERS, NETWORK_LEDGERS } from '@/utils'
 
 export function useNetworkCsv() {
   const { data, isPending: loading, error } = useQuery({
@@ -28,5 +29,19 @@ export function useNetworkCsv() {
     orgData: data?.orgData ?? [],
     loading,
     error: error as Error | null,
+  }
+}
+
+// Largest hosting organisation per platform, from the distribution CSVs.
+export function useNetworkTopOrganisations() {
+  const { data, isPending: loading, error } = useQuery({
+    queryKey: ['csv', 'network', 'top-organisations'],
+    queryFn: () =>
+      loadNetworkTopOrganisations(NETWORK_DOUGHNUT_LEDGERS.map((l) => l.ledger))
+  })
+  return {
+    topOrganisations: data ?? [],
+    loading,
+    error: error as Error | null
   }
 }

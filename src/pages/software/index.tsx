@@ -1,9 +1,12 @@
 import {
   DoughnutTopCard,
   LayerTopCard,
+  LayerPanels,
   MetricsCard,
   DoughnutCard,
   SystemSelector,
+  FilterCard,
+  FilterRow,
   RadioGroup
 } from '@/components'
 import {
@@ -208,50 +211,53 @@ export function Software() {
         </div>
       </div>
 
-      <SystemSelector
+      <FilterCard>
+        <FilterRow>
+          <SystemSelector
+            bare
+            systems={softwareSystems}
+            selectedSystems={selectedSystems}
+            onSelectionChange={handleSelectionChange}
+            label="Platforms"
+            layer="software"
+          />
+        </FilterRow>
+        <FilterRow boxed>
+          <RadioGroup
+            label="Contribution Type"
+            items={WEIGHT_ITEMS}
+            selectedItem={selectedWeight}
+            onChange={setSelectedWeight}
+          />
+          <RadioGroup
+            label="Contributor Type"
+            items={ENTITY_ITEMS}
+            selectedItem={selectedEntity}
+            onChange={setSelectedEntity}
+          />
+          <RadioGroup
+            label="Commits per Sample Window"
+            items={COMMITS_ITEMS}
+            selectedItem={selectedCommits}
+            onChange={setSelectedCommits}
+          />
+        </FilterRow>
+      </FilterCard>
+
+      <LayerPanels
+        layer="software"
+        metrics={SOFTWARE_METRICS}
+        data={data}
+        loading={loading}
+        error={error}
         systems={softwareSystems}
         selectedSystems={selectedSystems}
-        onSelectionChange={handleSelectionChange}
-        label="Platforms"
-        layer="software"
+        filters={[
+          { label: 'Contribution', value: selectedWeight.label },
+          { label: 'Contributor', value: selectedEntity.label },
+          { label: 'Commits per window', value: selectedCommits.label }
+        ]}
       />
-
-      <div className="card border border-base-300 shadow-sm bg-base-100 overflow-hidden">
-        <div className="px-4 py-2.5 bg-base-200/50 border-b border-base-300">
-          <h3 className="text-sm font-semibold text-base-content">Options</h3>
-        </div>
-        <div className="p-4 sm:p-5">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-0">
-            <div className="pb-5 border-b border-base-300 sm:pb-0 sm:border-b-0 sm:pr-6 sm:border-r sm:border-base-300">
-              <RadioGroup
-                label="Contribution Type"
-                items={WEIGHT_ITEMS}
-                selectedItem={selectedWeight}
-                onChange={setSelectedWeight}
-                stacked={true}
-              />
-            </div>
-            <div className="pt-5 border-b border-base-300 sm:pt-0 sm:border-b-0 sm:px-6 sm:border-x sm:border-base-300">
-              <RadioGroup
-                label="Contributor Type"
-                items={ENTITY_ITEMS}
-                selectedItem={selectedEntity}
-                onChange={setSelectedEntity}
-                stacked={true}
-              />
-            </div>
-            <div className="pt-5 sm:pt-0 sm:pl-6">
-              <RadioGroup
-                label="Commits per Sample Window"
-                items={COMMITS_ITEMS}
-                selectedItem={selectedCommits}
-                onChange={setSelectedCommits}
-                stacked={true}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
         {!error &&

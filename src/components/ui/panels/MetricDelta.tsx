@@ -8,7 +8,7 @@ import {
   type PeriodPoint
 } from '@/utils'
 
-// Change since the previous period with a value. Green = less concentrated,
+// Change against `previous` (see getComparison). Green = less concentrated,
 // red = more concentrated (per METRIC_SCALES); grey if the metric has no
 // direction.
 export function MetricDelta({
@@ -16,27 +16,59 @@ export function MetricDelta({
   current,
   previous,
   decimals,
-  unit = 'year'
+  unit = 'year',
+  missingLabel,
+  impliedSince
 }: {
   metric: string
   current: number
   previous?: PeriodPoint
   decimals?: number
   unit?: PanelPeriod
+  // Shown when there's nothing to compare with (default "First year").
+  missingLabel?: string
+  // A comparison period already shown nearby (e.g. once per table row):
+  // when it matches, "vs <period>" is left out and a missing comparison
+  // shrinks to a dash.
+  impliedSince?: string
 }) {
+  const missing = missingLabel ?? `First ${unit}`
   if (!previous || previous.value === null) {
+    if (impliedSince !== undefined)
+      return (
+        <Tooltip content={missing}>
+          <span
+            tabIndex={0}
+            className="cursor-help text-[11px] text-base-content/40"
+          >
+            —
+          </span>
+        </Tooltip>
+      )
     return (
       <span className="whitespace-nowrap text-[11px] text-base-content/40">
-        First {unit}
+        {missing}
       </span>
     )
   }
   const diff = current - previous.value
-  const since = `vs ${previous.label}`
+  const since = previous.label === impliedSince ? '' : `vs ${previous.label}`
   if (Math.abs(diff) < 10 ** -(decimals ?? 2) / 2) {
+    // Compact form when the comparison period is shown elsewhere.
+    if (impliedSince !== undefined && !since)
+      return (
+        <Tooltip content={`No change vs ${previous.label}`}>
+          <span
+            tabIndex={0}
+            className="cursor-help whitespace-nowrap text-[11px] text-base-content/50"
+          >
+            ±0
+          </span>
+        </Tooltip>
+      )
     return (
       <span className="whitespace-nowrap text-[11px] text-base-content/50">
-        No change {since}
+        {`No change ${since}`.trim()}
       </span>
     )
   }
@@ -71,7 +103,9 @@ export function MetricDelta({
           className="w-2.5 h-2.5"
         />
         {formatMetricValue(Math.abs(diff), decimals)}
-        <span className="font-normal text-base-content/50">{since}</span>
+        {since && (
+          <span className="font-normal text-base-content/50">{since}</span>
+        )}
       </span>
     </Tooltip>
   )

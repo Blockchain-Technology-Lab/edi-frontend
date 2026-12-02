@@ -1,4 +1,5 @@
 import { Doughnut } from 'react-chartjs-2'
+import { ExportPngButton } from './ExportPngButton'
 import {
   Chart as ChartJS,
   ArcElement,
@@ -10,11 +11,9 @@ import {
 
 import { useExportChart } from '@/hooks'
 
-import { useRef, useMemo, useEffect, useContext } from 'react'
+import { useRef, useMemo, useContext } from 'react'
 import { createWatermarkPlugin, CHART_FONT, getChartThemeTokens } from '@/utils'
 import { ThemeContext } from '@/contexts'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faDownload } from '@fortawesome/free-solid-svg-icons'
 
 ChartJS.register(ArcElement, Tooltip, Legend)
 
@@ -32,16 +31,10 @@ export function DoughnutChart({ data, fileName }: DoughnutProps) {
     if (resolvedTheme) return getDoughnutChartOptions(resolvedTheme)
   }, [resolvedTheme])
 
-  // Re-register plugin when theme changes
-  useEffect(() => {
-    const watermarkPlugin = createWatermarkPlugin(resolvedTheme)
-    ChartJS.register(watermarkPlugin)
-
-    // Cleanup function to unregister the plugin
-    return () => {
-      ChartJS.unregister(watermarkPlugin)
-    }
-  }, [resolvedTheme])
+  const watermark = useMemo(
+    () => createWatermarkPlugin(resolvedTheme),
+    [resolvedTheme]
+  )
 
   return (
     <div className="space-y-3">
@@ -49,6 +42,7 @@ export function DoughnutChart({ data, fileName }: DoughnutProps) {
         <Doughnut
           data={data}
           options={options}
+          plugins={[watermark]}
           className="max-w-full"
           ref={(ref) => {
             if (ref) {
@@ -58,15 +52,9 @@ export function DoughnutChart({ data, fileName }: DoughnutProps) {
         />
       </div>
       <div className="flex justify-end">
-        <button
-          className="inline-flex items-center gap-1.5 text-xs text-base-content/40 hover:text-base-content/70 transition-colors duration-150 px-2 py-1 rounded"
+        <ExportPngButton
           onClick={() => exportChart(chartRef, fileName + '-doughnut')}
-          aria-label="Download as PNG"
-          title="Download as PNG"
-        >
-          <FontAwesomeIcon icon={faDownload} className="w-3 h-3" />
-          <span>Export PNG</span>
-        </button>
+        />
       </div>
     </div>
   )

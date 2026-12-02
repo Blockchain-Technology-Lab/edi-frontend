@@ -8,14 +8,15 @@ import {
   Tooltip,
   Legend
 } from 'chart.js'
-import { useContext, useEffect, useRef } from 'react'
+import { useContext, useMemo, useRef, type ReactNode } from 'react'
 import { ThemeContext } from '@/contexts'
 import { createWatermarkPlugin, getChartThemeTokens } from '@/utils'
 import { type NetworkBarEntry, prepareBarChartData } from '@/utils'
 import { useExportChart } from '@/hooks'
 import { Tooltip as InfoTooltip } from '@/components'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faInfo, faDownload } from '@fortawesome/free-solid-svg-icons'
+import { faInfo } from '@fortawesome/free-solid-svg-icons'
+import { ExportPngButton } from './ExportPngButton'
 
 Chart.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend)
 
@@ -24,27 +25,33 @@ interface BarChartProps {
   data: NetworkBarEntry[]
   loading?: boolean
   description?: string
+  meta?: ReactNode
 }
 
-export function BarChart({ data, loading, title, description }: BarChartProps) {
+export function BarChart({
+  data,
+  loading,
+  title,
+  description,
+  meta
+}: BarChartProps) {
   const { theme: resolvedTheme } = useContext(ThemeContext)
   const chartRef = useRef<HTMLCanvasElement | null>(null)
   const exportChart = useExportChart()
 
-  useEffect(() => {
-    const watermarkPlugin = createWatermarkPlugin(resolvedTheme)
-    Chart.register(watermarkPlugin)
-    return () => {
-      Chart.unregister(watermarkPlugin)
-    }
-  }, [resolvedTheme])
+  const watermark = useMemo(
+    () => createWatermarkPlugin(resolvedTheme),
+    [resolvedTheme]
+  )
 
   if (loading) {
     const skeletonHeights = [65, 40, 80, 55, 70, 45, 90, 60, 35, 75]
     return (
       <div className="card border border-base-300 shadow-sm overflow-hidden bg-base-100">
         <div className="px-4 py-2.5 bg-base-200/50 border-b border-base-300">
-          <span className="text-sm font-semibold text-base-content">{title}</span>
+          <span className="text-sm font-semibold text-base-content">
+            {title}
+          </span>
         </div>
         <div className="p-4" aria-busy="true">
           <div className="aspect-video w-full flex items-end gap-1.5 px-2 pb-2">
@@ -81,7 +88,14 @@ export function BarChart({ data, loading, title, description }: BarChartProps) {
 
   const { labels, nodes, backgroundColors } = prepareBarChartData(data)
 
-  const { tickColor, gridColor, tooltipBg, tooltipTitle, tooltipBody, tooltipBorder } = getChartThemeTokens(resolvedTheme ?? 'silk')
+  const {
+    tickColor,
+    gridColor,
+    tooltipBg,
+    tooltipTitle,
+    tooltipBody,
+    tooltipBorder
+  } = getChartThemeTokens(resolvedTheme ?? 'silk')
 
   const chartData = {
     labels,
@@ -152,6 +166,11 @@ export function BarChart({ data, loading, title, description }: BarChartProps) {
         <span className="text-sm font-semibold text-base-content leading-snug truncate">
           {title}
         </span>
+        {meta && (
+          <span className="ml-auto shrink-0 text-xs text-base-content/55">
+            {meta}
+          </span>
+        )}
         {description && (
           <InfoTooltip content={description} placement="bottom">
             <button
@@ -170,20 +189,18 @@ export function BarChart({ data, loading, title, description }: BarChartProps) {
           <Bar
             data={chartData}
             options={options}
-            ref={(ref) => { if (ref) chartRef.current = ref.canvas }}
+            plugins={[watermark]}
+            ref={(ref) => {
+              if (ref) chartRef.current = ref.canvas
+            }}
           />
         </div>
         <div className="flex justify-end">
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 text-xs text-base-content/40 hover:text-base-content/70 transition-colors duration-150 px-2 py-1 rounded"
-            onClick={() => exportChart(chartRef, title.toLowerCase().replace(/\s+/g, '-'))}
-            aria-label="Download chart as PNG"
-            title="Download as PNG"
-          >
-            <FontAwesomeIcon icon={faDownload} className="w-3 h-3" />
-            <span>Export PNG</span>
-          </button>
+          <ExportPngButton
+            onClick={() =>
+              exportChart(chartRef, title.toLowerCase().replace(/\s+/g, '-'))
+            }
+          />
         </div>
       </div>
     </div>

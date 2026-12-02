@@ -1,5 +1,11 @@
 import { useMemo, useState } from 'react'
-import { LayerTopCard, MetricsCard, SystemSelector, BinaryToggle } from '@/components'
+import {
+  LayerTopCard,
+  LayerPanels,
+  MetricsCard,
+  SystemSelector,
+  BinaryToggle
+} from '@/components'
 import {
   getConsensusCsvFileName,
   CONSENSUS_METRICS,
@@ -53,6 +59,16 @@ export function Consensus() {
         selectedSystems={selectedSystems}
         onSelectionChange={handleSelectionChange}
         label="Platforms"
+      />
+
+      <LayerPanels
+        layer="consensus"
+        metrics={CONSENSUS_METRICS}
+        data={data}
+        loading={loading}
+        error={error}
+        systems={CONSENSUS_SYSTEMS}
+        selectedSystems={selectedSystems}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5 w-full">

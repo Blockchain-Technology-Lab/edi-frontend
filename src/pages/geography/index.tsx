@@ -3,6 +3,7 @@ import {
   DistributionCard,
   DoughnutTopCard,
   LayerTopCard,
+  LayerPanels,
   MetricsCard,
   SystemSelector
 } from '@/components'
@@ -100,6 +101,16 @@ export function Geography() {
         selectedSystems={selectedSystems}
         onSelectionChange={handleSelectionChange}
         label="Platforms"
+      />
+
+      <LayerPanels
+        layer="geography"
+        metrics={GEOGRAPHY_METRICS}
+        data={nodesData}
+        loading={loading}
+        error={error}
+        systems={geographySystems}
+        selectedSystems={selectedSystems}
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">

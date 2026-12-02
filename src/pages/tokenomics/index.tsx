@@ -10,8 +10,11 @@ import {
 
 import {
   LayerTopCard,
+  LayerPanels,
   MetricsCard,
   SystemSelector,
+  FilterCard,
+  FilterRow,
   ToggleMulti,
   RadioGroup
 } from '@/components'
@@ -89,40 +92,53 @@ export function Tokenomics() {
         methodologyPath={LAYER_CONFIG.tokenomics.methodologyPath}
         githubUrl={LAYER_CONFIG.tokenomics.github}
       />
-      <SystemSelector
+      <FilterCard>
+        <FilterRow>
+          <SystemSelector
+            bare
+            systems={tokenomicsSystems}
+            selectedSystems={selectedSystems}
+            onSelectionChange={handleSelectionChange}
+            label="Platforms"
+          />
+        </FilterRow>
+        <FilterRow boxed>
+          <RadioGroup
+            label="Inclusion threshold"
+            items={THRESHOLDING_ITEMS}
+            selectedItem={selectedThreshold}
+            onChange={setSelectedThreshold}
+          />
+          <ToggleMulti
+            label="Clustering"
+            items={CLUSTERING_ITEMS}
+            selectedItems={selectedClusters}
+            onChange={setSelectedClusters}
+          />
+        </FilterRow>
+      </FilterCard>
+
+      <LayerPanels
+        layer="tokenomics"
+        metrics={TOKENOMICS_METRICS}
+        data={data}
+        loading={loading}
+        error={error}
         systems={tokenomicsSystems}
         selectedSystems={selectedSystems}
-        onSelectionChange={handleSelectionChange}
-        label="Platforms"
+        filters={[
+          { label: 'Threshold', value: selectedThreshold.label },
+          {
+            label: 'Clustering',
+            value:
+              selectedClusters.length === 0
+                ? 'None'
+                : selectedClusters.length === CLUSTERING_ITEMS.length
+                  ? 'All'
+                  : selectedClusters.map((c) => c.label).join(', ')
+          }
+        ]}
       />
-
-      <div className="card border border-base-300 shadow-sm bg-base-100 overflow-hidden">
-        <div className="px-4 py-2.5 bg-base-200/50 border-b border-base-300">
-          <h3 className="text-sm font-semibold text-base-content">Options</h3>
-        </div>
-        <div className="p-4 sm:p-5">
-          <div className="flex flex-col sm:flex-row gap-0">
-            <div className="sm:w-48 shrink-0 pb-5 border-b border-base-300 sm:pb-0 sm:border-b-0 sm:pr-6 sm:border-r sm:border-base-300">
-              <RadioGroup
-                label="Inclusion threshold"
-                items={THRESHOLDING_ITEMS}
-                selectedItem={selectedThreshold}
-                onChange={setSelectedThreshold}
-                stacked={true}
-              />
-            </div>
-            <div className="flex-1 pt-5 sm:pt-0 sm:pl-6">
-              <ToggleMulti
-                label="Clustering"
-                items={CLUSTERING_ITEMS}
-                selectedItems={selectedClusters}
-                onChange={setSelectedClusters}
-                stacked={true}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
         {!error &&

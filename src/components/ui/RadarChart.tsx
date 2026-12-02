@@ -23,10 +23,10 @@ import {
   faCoins,
   faNetworkWired,
   faCode,
-  faGlobe,
-  faDownload
+  faGlobe
 } from '@fortawesome/free-solid-svg-icons'
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
+import { ExportPngButton } from './ExportPngButton'
 
 // Wraps an FA IconDefinition as a ComponentType compatible with AccordionGroup
 function faIcon(icon: IconDefinition) {
@@ -374,17 +374,7 @@ export function RadarChart({
             />
             <span className="hidden sm:inline">Tooltip</span>
           </label>
-          {showExport && (
-            <button
-              className="inline-flex items-center gap-1.5 text-xs text-base-content/40 hover:text-base-content/70 transition-colors duration-150 px-2 py-1 rounded"
-              onClick={handleExport}
-              aria-label="Download chart as PNG"
-              title="Download as PNG"
-            >
-              <FontAwesomeIcon icon={faDownload} className="w-3 h-3" />
-              <span className="hidden sm:inline">Export PNG</span>
-            </button>
-          )}
+          {showExport && <ExportPngButton compact onClick={handleExport} />}
         </div>
       </div>
 

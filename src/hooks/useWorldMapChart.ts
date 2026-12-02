@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Chart } from 'chart.js'
+import { Chart, type Plugin } from 'chart.js'
 import {
   ChoroplethController,
   GeoFeature,
@@ -12,7 +12,7 @@ import type { Topology, GeometryCollection } from 'topojson-specification'
 import type { Feature, FeatureCollection } from 'geojson'
 import { WORLD_MAP_JSON } from '@/utils/paths'
 import { interpolateColor, DEFAULT_MAP_COLOR_SCHEME, type MapColorScheme } from '@/utils/mapColors'
-import { getChartThemeTokens, CHART_FONT, LINECHART_WATERMARK_WHITE, LINECHART_WATERMARK_BLACK } from '@/utils'
+import { getChartThemeTokens, CHART_FONT, createWatermarkPlugin } from '@/utils'
 
 Chart.register(
   ChoroplethController,
@@ -126,10 +126,6 @@ export function useWorldMapChart({
 
         const { tooltipBg, tooltipTitle, tooltipBody, tooltipBorder } = getChartThemeTokens(theme)
 
-        const watermarkSrc = theme === 'dim' ? LINECHART_WATERMARK_WHITE : LINECHART_WATERMARK_BLACK
-        const watermarkImg = new Image()
-        watermarkImg.src = watermarkSrc
-
         chartInstance.current = new Chart(chartRef.current, {
           type: 'choropleth',
           data: {
@@ -157,27 +153,7 @@ export function useWorldMapChart({
               }
             ]
           },
-          plugins: [
-            {
-              id: 'mapWatermark',
-              afterDraw: (chart) => {
-                const { ctx, chartArea } = chart
-                if (!ctx || !chartArea) return
-                const size = Math.min(chartArea.width, chartArea.height) * 0.12
-                const draw = (img: HTMLImageElement) => {
-                  ctx.save()
-                  ctx.globalAlpha = 0.1
-                  ctx.drawImage(img, chartArea.left + 8, chartArea.top + 8, size, size)
-                  ctx.restore()
-                }
-                if (watermarkImg.complete) {
-                  draw(watermarkImg)
-                } else {
-                  watermarkImg.onload = () => { draw(watermarkImg); chart.draw() }
-                }
-              }
-            }
-          ],
+          plugins: [createWatermarkPlugin(theme) as Plugin<'choropleth'>],
           options: {
             responsive: true,
             maintainAspectRatio: false,

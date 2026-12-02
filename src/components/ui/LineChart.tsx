@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useContext } from 'react'
+import { ExportPngButton } from './ExportPngButton'
 import { Line } from 'react-chartjs-2'
 import {
   Chart as ChartJS,
@@ -30,8 +31,6 @@ import {
 
 import 'chartjs-adapter-date-fns'
 import { format } from 'date-fns'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faDownload } from '@fortawesome/free-solid-svg-icons'
 
 // Add multi-axis configuration
 interface MultiAxisConfig {
@@ -245,11 +244,13 @@ export function LineChart({
     tooltipExtraLines
   ])
 
-  // Re-register plugin when theme changes
+  const watermark = useMemo(
+    () => createWatermarkPlugin(resolvedTheme),
+    [resolvedTheme]
+  )
+
   useEffect(() => {
-    const watermarkPlugin = createWatermarkPlugin(resolvedTheme)
     ChartJS.register(
-      watermarkPlugin,
       LineElement,
       PointElement,
       CategoryScale,
@@ -258,11 +259,7 @@ export function LineChart({
       Tooltip,
       Legend
     )
-
-    return () => {
-      ChartJS.unregister(watermarkPlugin)
-    }
-  }, [resolvedTheme])
+  }, [])
 
   if (isLoadingCsvData) return <LineChartSkeleton />
   if (!chartData || !options) return null
@@ -282,6 +279,7 @@ export function LineChart({
             datasets: finalChartData?.datasets || []
           }}
           options={options}
+          plugins={[watermark]}
           ref={(ref) => {
             if (ref) {
               chartRef.current = ref.canvas
@@ -353,15 +351,9 @@ export function LineChart({
       )}
 
       <div className="flex justify-end">
-        <button
-          className="inline-flex items-center gap-1.5 text-xs text-base-content/40 hover:text-base-content/70 transition-colors duration-150 px-2 py-1 rounded"
+        <ExportPngButton
           onClick={() => exportChart(chartRef, `${type}-${metric}`)}
-          aria-label="Download as PNG"
-          title="Download as PNG"
-        >
-          <FontAwesomeIcon icon={faDownload} className="w-3 h-3" />
-          <span>Export PNG</span>
-        </button>
+        />
       </div>
     </div>
   )

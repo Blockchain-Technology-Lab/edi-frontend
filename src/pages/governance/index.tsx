@@ -154,11 +154,6 @@ const RATIFICATION_OVERVIEW_METRIC_ITEMS: Array<{
   value: metric
 }))
 
-// Metrics every lifecycle stage has, for the at-a-glance scorecard.
-const SCORECARD_METRICS = ['hhi', 'gini', 'shannon_entropy'].map((key) =>
-  GOVERNANCE_PROPOSAL_METRICS.find((m) => m.metric === key)!
-)
-
 const APPROVER_SCOPE_ITEMS: Array<{
   label: string
   value: GovernanceRatificationApproverScope
@@ -360,11 +355,11 @@ export function Governance() {
         layer="governance"
         title="Governance at a glance"
         info="The latest HHI, Gini and Shannon entropy for each lifecycle stage and chain, with the change since the previous year (green = less concentrated, red = more concentrated). A small year next to a value means that series ends earlier. Each stage uses the role or approver scope currently selected in its section. Click a stage to jump to its charts."
-        rowHeader="Stage"
+        rowHeader="Platform"
         systems={governanceSystems.filter((chain) =>
           selectedSystems.has(chain)
         )}
-        metrics={SCORECARD_METRICS}
+        metrics={GOVERNANCE_PROPOSAL_METRICS}
         rows={[
           {
             id: 'community',

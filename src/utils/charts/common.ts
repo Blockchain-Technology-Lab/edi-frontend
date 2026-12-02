@@ -219,12 +219,20 @@ export function findMinMaxValues(data: DataEntry[]) {
 }
 
 // Define the plugin with theme support
-export function createWatermarkPlugin(theme?: string): Plugin<'doughnut'> {
-  // Determine the image source based on the theme
-  const imageSrc =
-    theme === 'dim' ? LINECHART_WATERMARK_WHITE : LINECHART_WATERMARK_BLACK
+// The watermark's logo and date colour for a theme, and the date it shows.
+export function getWatermarkStyle(theme?: string) {
+  const dark = theme === 'dim'
+  return {
+    imageSrc: dark ? LINECHART_WATERMARK_WHITE : LINECHART_WATERMARK_BLACK,
+    fontColor: dark ? 'white' : 'black',
+    date: new Date().toISOString().split('T')[0]
+  }
+}
 
-  const fontColor = theme === 'dim' ? 'white' : 'black'
+// Attach per chart (its `plugins`), not with Chart.register: a registered
+// plugin applies to every chart on the page, e.g. the maps.
+export function createWatermarkPlugin(theme?: string): Plugin {
+  const { imageSrc, fontColor } = getWatermarkStyle(theme)
 
   return {
     id: 'customCanvasBackgroundImage',
@@ -238,7 +246,7 @@ export function createWatermarkPlugin(theme?: string): Plugin<'doughnut'> {
         const image = new Image()
         image.src = imageSrc
 
-        const currentDate = new Date().toISOString().split('T')[0]
+        const currentDate = getWatermarkStyle(theme).date
 
         if (image.complete) {
           // Image is loaded, draw it on the chart
@@ -271,30 +279,38 @@ export function createWatermarkPlugin(theme?: string): Plugin<'doughnut'> {
   }
 }
 
+// The EDI watermark's placement and look, shared by charts (drawn on the
+// canvas) and HTML panels (overlaid), so they match.
+export const WATERMARK = {
+  inset: 10,
+  width: 120,
+  height: 60,
+  // The date's right edge and middle, from the image's top-left.
+  dateOffset: 80,
+  opacity: 0.3,
+  font: '12px Courier New'
+}
+
 // Helper function to draw the watermark
-function drawWatermark(
+export function drawWatermark(
   ctx: CanvasRenderingContext2D,
-  chartArea: { top: number; left: number; width: number; height: number },
+  chartArea: { top: number; left: number },
   image: HTMLImageElement,
   date: string,
   fontColor: string
 ) {
   const { top, left } = chartArea
-  const x_image = left + 10
-  const y_image = top + 10
+  const x_image = left + WATERMARK.inset
+  const y_image = top + WATERMARK.inset
 
-  const x_date = x_image + 80 //left + 200;
-  const y_date = y_image + 80
-
-  const watermarkWidth = 120 // Adjust this to make it smaller/larger
-  const watermarkHeight = 60
+  const x_date = x_image + WATERMARK.dateOffset
+  const y_date = y_image + WATERMARK.dateOffset
 
   ctx.save() // Save the current canvas state
-  ctx.globalAlpha = 0.3 // the opacity
-  //ctx.drawImage(image, x_image, y_image); // Draw the image
-  ctx.drawImage(image, x_image, y_image, watermarkWidth, watermarkHeight)
+  ctx.globalAlpha = WATERMARK.opacity
+  ctx.drawImage(image, x_image, y_image, WATERMARK.width, WATERMARK.height)
 
-  ctx.font = '12px Courier New' // font size and style
+  ctx.font = WATERMARK.font
   ctx.textAlign = 'right'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = fontColor // text color

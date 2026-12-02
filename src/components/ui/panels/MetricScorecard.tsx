@@ -1,24 +1,30 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Tooltip, type Metric } from '@/components'
+import { LAYER_CONFIG } from '@/config/layers'
+import { useElementWidth } from '@/hooks/useElementWidth'
 import {
+  describeComparison,
+  formatMetricValue,
+  getComparison,
   getLedgerColor,
   getLedgerDisplayName,
-  getPeriodKey,
+  getPanelMetrics,
   getPeriodSeries,
   getShortMetricTitle,
   type LayerType,
-  type PanelPeriod,
-  type PeriodPoint
+  type PanelCompare,
+  type PanelPeriod
 } from '@/utils'
 import type { DataEntry } from '@/utils/types'
-import { PanelHeader } from './PanelInfoButton'
+import { PanelHeader } from './PanelHeader'
 import { MetricDelta } from './MetricDelta'
 import { MetricBandBadge } from './MetricBandBadge'
 import { MetricValue } from './MetricValue'
+import { Sparkline } from './Sparkline'
 
 export type MetricScorecardRow = {
   id: string
-  label: string
+  label?: string
   sublabel?: string
   // Selections behind the row's numbers (e.g. Role: Commenter).
   filters?: { label: string; value: string }[]
@@ -32,269 +38,562 @@ export type MetricScorecardRow = {
 }
 
 export interface MetricScorecardProps {
-  // Layer for ledger colours and names.
+  // Layer for ledger colours, names and panel defaults.
   layer: LayerType
+  // One per dataset (e.g. a lifecycle stage); most layers have one. Several
+  // datasets get a card each; a single one is split across cards by width.
   rows: MetricScorecardRow[]
   systems: string[]
-  // Shown side by side under each system.
-  metrics: Metric[]
+  // Metrics to pick from; `metricIds` chooses which and in what order.
+  metrics: readonly Metric[]
+  // Defaults come from LAYER_CONFIG[layer].panels.
+  metricIds?: string[]
   unit?: PanelPeriod
+  compareTo?: PanelCompare
   title?: string
   info?: ReactNode
-  // Heading of the row label column.
+  // Heading of the first column.
   rowHeader?: string
 }
 
-const DEFAULT_INFO =
-  'The latest value of each metric per row and system, with the change since the previous period (green = less concentrated, red = more concentrated). A small date next to a value means that series ends earlier.'
+// Narrowest a card of rows can be before its cells overflow, and the gap
+// between cards and around them (px; matches gap-2 p-2).
+const GROUP_MIN_WIDTH = 592
+const GROUP_GAP = 8
 
-function latestWithPrevious(series: PeriodPoint[]) {
-  const withValue = series.filter((p) => p.value !== null)
+// As many cards as fit side by side in `width`, at most `max`:
+// n cards need n * GROUP_MIN_WIDTH + (n + 1) * GROUP_GAP.
+function groupCount(width: number, max: number) {
+  const fit = Math.floor((width - GROUP_GAP) / (GROUP_MIN_WIDTH + GROUP_GAP))
+  return Math.max(1, Math.min(fit, max))
+}
+
+// Splits items into `count` consecutive groups of near-equal size.
+function chunk<T>(items: T[], count: number): T[][] {
+  const size = Math.ceil(items.length / count)
+  return Array.from({ length: count }, (_, i) =>
+    items.slice(i * size, (i + 1) * size)
+  ).filter((group) => group.length > 0)
+}
+
+function defaultInfo(compareTo: PanelCompare) {
+  return `The latest value of each metric per system, with the change since ${describeComparison(compareTo)} (green = less concentrated, red = more concentrated). The date under a system is its latest period and what it's compared with; a date next to a value means that series ends earlier.`
+}
+
+// A metric's latest value with data, and what it's compared against.
+function latestStat(
+  data: DataEntry[],
+  ledger: string,
+  metric: string,
+  unit: PanelPeriod,
+  compareTo: PanelCompare
+) {
+  const series = getPeriodSeries(data, ledger, metric, unit)
+  let index = series.length - 1
+  while (index >= 0 && series[index].value === null) index--
+  const latest = index >= 0 ? series[index] : undefined
+  const comparison = latest && getComparison(series, index, compareTo, unit)
+  return { series, latest, comparison }
+}
+
+// The date and comparison most of a ledger's metrics share, shown once
+// beside the system name in the compact layout.
+function rowContext(
+  data: DataEntry[],
+  ledger: string,
+  metrics: Metric[],
+  unit: PanelPeriod,
+  compareTo: PanelCompare
+) {
+  const stats = metrics.map((m) =>
+    latestStat(data, ledger, m.metric, unit, compareTo)
+  )
+  const newest = stats.reduce<(typeof stats)[number] | undefined>(
+    (best, s) =>
+      s.latest && (!best?.latest || s.latest.period > best.latest.period)
+        ? s
+        : best,
+    undefined
+  )
+  if (!newest?.latest) return undefined
   return {
-    latest: withValue[withValue.length - 1],
-    previous: withValue[withValue.length - 2]
+    period: newest.latest.period,
+    label: newest.latest.label,
+    since: newest.comparison?.point?.label
   }
 }
 
-function MetricStat({
+// Widest value and change (in characters) of a metric across ledgers, so
+// every compact cell in a column reserves the same space and lines up.
+type CompactWidths = { value: number; delta: number }
+
+function compactWidths(
+  data: DataEntry[],
+  ledgers: string[],
+  metric: Metric,
+  unit: PanelPeriod,
+  compareTo: PanelCompare
+): CompactWidths {
+  let value = 1
+  let delta = 2 // "±0" / "—"
+  ledgers.forEach((ledger) => {
+    const { latest, comparison } = latestStat(
+      data,
+      ledger,
+      metric.metric,
+      unit,
+      compareTo
+    )
+    if (latest?.value == null) return
+    value = Math.max(
+      value,
+      formatMetricValue(latest.value, metric.decimals).length
+    )
+    const prev = comparison?.point?.value
+    if (prev != null)
+      delta = Math.max(
+        delta,
+        formatMetricValue(Math.abs(latest.value - prev), metric.decimals).length
+      )
+  })
+  return { value, delta }
+}
+
+// One line: trend, value, change and band.
+function CompactStat({
   ledger,
   metric,
   data,
   unit,
-  latestPeriod
+  compareTo,
+  context,
+  color,
+  widths
 }: {
   ledger: string
   metric: Metric
   data: DataEntry[]
   unit: PanelPeriod
-  latestPeriod: number
+  compareTo: PanelCompare
+  context?: { period: number; since?: string }
+  color: string
+  widths: CompactWidths
 }) {
-  const series = getPeriodSeries(data, ledger, metric.metric, unit)
-  const { latest, previous } = latestWithPrevious(series)
-
+  const { series, latest, comparison } = latestStat(
+    data,
+    ledger,
+    metric.metric,
+    unit,
+    compareTo
+  )
+  if (latest?.value == null)
+    return <span className="text-sm text-base-content/30">—</span>
   return (
-    <div className="flex flex-col gap-0.5">
-      {latest?.value != null ? (
-        <>
-          <div className="flex items-baseline gap-1">
-            <MetricValue
-              value={latest.value}
-              decimals={metric.decimals}
-              className="text-base"
-            />
-            {latest.period !== latestPeriod && (
-              <span className="text-[10px] text-base-content/45 tabular-nums whitespace-nowrap">
-                {latest.label}
-              </span>
-            )}
-          </div>
-          <MetricDelta
-            metric={metric.metric}
-            current={latest.value}
-            previous={previous}
-            decimals={metric.decimals}
-            unit={unit}
-          />
-        </>
-      ) : (
-        <>
-          <span className="text-lg leading-none text-base-content/30">—</span>
-          <span className="text-[11px] text-base-content/40">No data</span>
-        </>
-      )}
-      {/* Same height in every column, so stacked sources line up. */}
-      <div className="h-5 mt-0.5">
-        {latest?.value != null && (
-          <MetricBandBadge
-            metric={metric.metric}
-            value={latest.value}
-            className="whitespace-nowrap"
-          />
-        )}
+    <div className="flex items-center gap-1 whitespace-nowrap">
+      <div className="mr-0.5 w-6 shrink-0">
+        <Sparkline
+          series={series}
+          periods={series.map((p) => p.period)}
+          selected={latest.period}
+          color={color}
+        />
       </div>
+      {/* Fixed-width value (right-aligned) and change, so columns align. */}
+      <span
+        className="shrink-0 text-right text-base font-semibold"
+        style={{ minWidth: `${widths.value}ch` }}
+      >
+        <MetricValue value={latest.value} decimals={metric.decimals} />
+      </span>
+      <span
+        className="shrink-0 text-[11px] font-medium"
+        style={{ minWidth: `calc(${widths.delta}ch + 14px)` }}
+      >
+        <MetricDelta
+          metric={metric.metric}
+          current={latest.value}
+          previous={comparison?.point}
+          missingLabel={comparison?.missing}
+          decimals={metric.decimals}
+          unit={unit}
+          impliedSince={context?.since ?? ''}
+        />
+      </span>
+      <MetricBandBadge metric={metric.metric} value={latest.value} short />
+      {latest.period !== context?.period && (
+        <span className="text-[10px] text-base-content/45 tabular-nums">
+          {latest.label}
+        </span>
+      )}
     </div>
   )
 }
 
-// Latest values as a table: one row per entry in `rows`, and under each
-// system one column per metric.
+// Wraps a long name when the column is tight.
+// A platform as a block for narrow cards: name and date, then each metric
+// in a grid that wraps, so nothing scrolls sideways.
+function StackedLedger({
+  ledger,
+  layer,
+  metrics,
+  data,
+  unit,
+  compareTo,
+  context
+}: {
+  ledger: string
+  layer: LayerType
+  metrics: Metric[]
+  data: DataEntry[]
+  unit: PanelPeriod
+  compareTo: PanelCompare
+  context?: ReturnType<typeof rowContext>
+}) {
+  const color = getLedgerColor(ledger, layer)
+  return (
+    <li className="flex flex-col gap-2 px-3 py-2.5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <SystemName system={ledger} layer={layer} />
+        {context && (
+          <span className="text-[10px] text-base-content/45 tabular-nums">
+            {context.label}
+            {context.since && ` · vs ${context.since}`}
+          </span>
+        )}
+      </div>
+      {/* Tiles grow to fill the row, so a wrapped one leaves no gap. */}
+      <div className="flex flex-wrap gap-2">
+        {metrics.map((m) => {
+          const { series, latest, comparison } = latestStat(
+            data,
+            ledger,
+            m.metric,
+            unit,
+            compareTo
+          )
+          return (
+            <div
+              key={m.metric}
+              className="flex min-w-0 flex-[1_1_6.5rem] flex-col gap-1 rounded-md bg-base-200/40 px-2 py-1.5"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <MetricHeading metric={m} />
+                {latest?.value != null && (
+                  <MetricBandBadge
+                    metric={m.metric}
+                    value={latest.value}
+                    short
+                  />
+                )}
+              </div>
+              {latest?.value != null ? (
+                <>
+                  <div className="flex items-baseline gap-1.5">
+                    <MetricValue
+                      value={latest.value}
+                      decimals={m.decimals}
+                      className="text-base"
+                    />
+                    <MetricDelta
+                      metric={m.metric}
+                      current={latest.value}
+                      previous={comparison?.point}
+                      missingLabel={comparison?.missing}
+                      decimals={m.decimals}
+                      unit={unit}
+                      impliedSince={context?.since ?? ''}
+                    />
+                  </div>
+                  <Sparkline
+                    series={series}
+                    periods={series.map((p) => p.period)}
+                    selected={latest.period}
+                    color={color}
+                    className="h-5"
+                  />
+                </>
+              ) : (
+                <span className="text-sm text-base-content/30">—</span>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </li>
+  )
+}
+
+function SystemName({ system, layer }: { system: string; layer: LayerType }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-sm font-semibold leading-tight text-base-content">
+      <span
+        className="size-2.5 shrink-0 rounded-full"
+        style={{ backgroundColor: getLedgerColor(system, layer) }}
+      />
+      {getLedgerDisplayName(system, layer)}
+    </span>
+  )
+}
+
+function MetricHeading({ metric }: { metric: Metric }) {
+  return (
+    <Tooltip content={metric.title}>
+      <span
+        tabIndex={0}
+        className="cursor-help text-[11px] font-semibold uppercase tracking-wide text-base-content/75"
+      >
+        {getShortMetricTitle(metric)}
+      </span>
+    </Tooltip>
+  )
+}
+
+const scrollTo = (id: string) =>
+  document
+    .getElementById(id)
+    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+
+// The page selections behind a row's numbers, e.g. "Threshold None".
+function FilterChips({
+  filters
+}: {
+  filters: NonNullable<MetricScorecardRow['filters']>
+}) {
+  return (
+    <span className="flex flex-wrap gap-1">
+      {filters.map((f) => (
+        <span
+          key={f.label}
+          className="badge badge-xs h-auto py-0.5 gap-1 border-base-300 bg-base-200/60 whitespace-nowrap"
+        >
+          <span className="text-base-content/50">{f.label}</span>
+          <span className="text-base-content/80">{f.value}</span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
+// A dataset's heading on one line (wrapping when tight): label and
+// sublabel, filter chips, and a "View charts" link.
+function RowHeading({ row }: { row: MetricScorecardRow }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      {(row.label || row.sublabel) && (
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          {row.label && (
+            <span className="text-sm font-medium text-base-content">
+              {row.label}
+            </span>
+          )}
+          {row.sublabel && (
+            <span className="text-[11px] text-base-content/50">
+              {row.sublabel}
+            </span>
+          )}
+        </span>
+      )}
+      {row.filters && row.filters.length > 0 && (
+        <FilterChips filters={row.filters} />
+      )}
+      {row.targetId && (
+        <button
+          type="button"
+          onClick={() => scrollTo(row.targetId!)}
+          className="ml-auto whitespace-nowrap text-[11px] text-primary/80 hover:text-primary hover:underline"
+          aria-label={`Go to ${row.label ?? 'the'} charts`}
+        >
+          View charts ↓
+        </button>
+      )}
+    </div>
+  )
+}
+
+// Latest values per system, as compact tables in cards that sit side by side
+// as width allows.
 export function MetricScorecard({
   layer,
   rows,
   systems,
-  metrics,
-  unit = 'year',
+  metrics: metricsProp,
+  metricIds = LAYER_CONFIG[layer].panels.scorecardMetrics,
+  unit = LAYER_CONFIG[layer].panels.unit,
+  compareTo = LAYER_CONFIG[layer].panels.compareTo,
   title = 'At a glance',
-  info = DEFAULT_INFO,
+  info = defaultInfo(compareTo),
   rowHeader = ''
 }: MetricScorecardProps) {
-  // The most recent period across every row; older values show their date.
-  const latestPeriod = Math.max(
-    ...rows.flatMap((r) => r.data.map((d) => getPeriodKey(d.date, unit)))
+  const metrics = getPanelMetrics(metricsProp, metricIds)
+  const fluidRef = useRef<HTMLDivElement>(null)
+  const fluidWidth = useElementWidth(fluidRef)
+  // The layer's panels switch (after the hooks, which must always run).
+  if (!LAYER_CONFIG[layer].panels.enabled) return null
+
+  const ledgersOf = (row: MetricScorecardRow) =>
+    systems.flatMap((system) => row.ledgersFor?.(system) ?? [system])
+  // One dataset: its systems split across cards. Several: a card each, with
+  // the dataset's heading on top.
+  const single = rows.length === 1 ? rows[0] : undefined
+  const groups = single
+    ? chunk(
+        ledgersOf(single),
+        groupCount(fluidWidth, ledgersOf(single).length)
+      ).map((ledgers, i) => ({
+        key: `${single.id}-${i}`,
+        row: single,
+        ledgers
+      }))
+    : rows.map((row) => ({ key: row.id, row, ledgers: ledgersOf(row) }))
+  const columns = single ? groups.length : groupCount(fluidWidth, rows.length)
+  const boxed = groups.length > 1
+  // Narrower than a table needs (e.g. phones): stacked blocks instead.
+  const stacked = fluidWidth > 0 && fluidWidth / columns < GROUP_MIN_WIDTH
+  // A lone dataset's chips go in the title bar rather than a row of their own.
+  const headerFilters =
+    single?.filters?.length &&
+    !single.label &&
+    !single.sublabel &&
+    !single.targetId
+      ? single.filters
+      : undefined
+  // Same column widths across a dataset's cards, so they line up.
+  const widthsByRow = new Map(
+    rows.map((row) => [
+      row.id,
+      row.loading
+        ? undefined
+        : metrics.map((m) =>
+            compactWidths(row.data, ledgersOf(row), m, unit, compareTo)
+          )
+    ])
   )
-
-  const scrollTo = (id: string) =>
-    document
-      .getElementById(id)
-      ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-
-  // A divider before each system's first metric column.
-  const groupEdge = (i: number) => (i === 0 ? 'border-l border-base-300' : '')
 
   return (
     <div className="card border border-base-300 shadow-sm overflow-hidden bg-base-100 w-full">
-      <PanelHeader title={title} info={info} />
-
-      <div className="overflow-x-auto">
-        <table className="w-full text-left">
-          <thead>
-            <tr>
-              <th
-                rowSpan={2}
-                className="sticky left-0 z-10 bg-base-100 px-4 py-2 align-bottom text-[11px] font-medium uppercase tracking-wide text-base-content/55 border-b border-base-300"
-              >
-                {rowHeader}
-              </th>
-              {systems.map((system) => (
-                <th
-                  key={system}
-                  colSpan={metrics.length}
-                  className="border-l border-base-300 px-3 pt-2.5 pb-1"
-                >
-                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-base-content">
-                    <span
-                      className="size-2.5 rounded-full"
-                      style={{
-                        backgroundColor: getLedgerColor(system, layer)
-                      }}
-                    />
-                    {getLedgerDisplayName(system, layer)}
-                  </span>
-                </th>
-              ))}
-            </tr>
-            <tr className="border-b border-base-300">
-              {systems.flatMap((system) =>
-                metrics.map((m, i) => (
-                  <th
-                    key={`${system}-${m.metric}`}
-                    className={`px-3 pb-2 font-normal ${groupEdge(i)}`}
-                  >
-                    <Tooltip content={m.title}>
-                      <span
-                        tabIndex={0}
-                        className="cursor-help text-[11px] font-medium uppercase tracking-wide text-base-content/55"
-                      >
-                        {getShortMetricTitle(m)}
-                      </span>
-                    </Tooltip>
-                  </th>
-                ))
+      <PanelHeader title={title} info={info}>
+        {headerFilters && <FilterChips filters={headerFilters} />}
+      </PanelHeader>
+      {single && !headerFilters && (single.label || single.filters?.length) && (
+        <div className="px-4 py-2 border-b border-base-300 bg-base-200/40">
+          <RowHeading row={single} />
+        </div>
+      )}
+      <div
+        ref={fluidRef}
+        className={`grid ${boxed ? 'gap-2 p-2' : ''}`}
+        style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+      >
+        {groups.map(({ key, row, ledgers }) => {
+          const widths = widthsByRow.get(row.id)
+          return (
+            <div
+              key={key}
+              className={`overflow-x-auto ${boxed ? 'rounded-lg border border-base-300' : ''}`}
+            >
+              {!single && (
+                <div className="px-3 py-2 border-b border-base-300 bg-base-200/40">
+                  <RowHeading row={row} />
+                </div>
               )}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => {
-              const heading = (
-                <>
-                  <span className="block text-sm font-medium text-base-content group-hover:text-primary">
-                    {row.label}
-                  </span>
-                  {row.sublabel && (
-                    <span className="block text-[11px] text-base-content/50">
-                      {row.sublabel}
-                    </span>
-                  )}
-                  {row.filters && row.filters.length > 0 && (
-                    <span className="mt-1 flex flex-wrap gap-1">
-                      {row.filters.map((f) => (
-                        <span
-                          key={f.label}
-                          className="badge badge-xs h-auto py-0.5 gap-1 border-base-300 bg-base-200/60 whitespace-nowrap"
-                        >
-                          <span className="text-base-content/50">
-                            {f.label}
-                          </span>
-                          <span className="text-base-content/80">
-                            {f.value}
-                          </span>
-                        </span>
+              {stacked ? (
+                <ul className="divide-y divide-base-300">
+                  {ledgers.map((ledger) => (
+                    <StackedLedger
+                      key={ledger}
+                      ledger={ledger}
+                      layer={layer}
+                      metrics={metrics}
+                      data={row.data}
+                      unit={unit}
+                      compareTo={compareTo}
+                      context={
+                        row.loading
+                          ? undefined
+                          : rowContext(
+                              row.data,
+                              ledger,
+                              metrics,
+                              unit,
+                              compareTo
+                            )
+                      }
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <table className="w-full text-left">
+                  <thead>
+                    {/* Tinted header; the pinned cell matches it. */}
+                    <tr className="border-b border-base-300 bg-base-200">
+                      <th className="sticky left-0 z-10 bg-base-200 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-base-content/75">
+                        {rowHeader}
+                      </th>
+                      {metrics.map((m) => (
+                        <th key={m.metric} className="px-1.5 py-2 font-normal">
+                          <MetricHeading metric={m} />
+                        </th>
                       ))}
-                    </span>
-                  )}
-                </>
-              )
-              return (
-                <tr
-                  key={row.id}
-                  className="border-b border-base-300 last:border-b-0"
-                >
-                  <th
-                    scope="row"
-                    className="sticky left-0 z-10 bg-base-100 px-4 py-2 align-top font-normal min-w-36"
-                  >
-                    {row.targetId ? (
-                      <button
-                        type="button"
-                        onClick={() => scrollTo(row.targetId!)}
-                        className="text-left group"
-                        aria-label={`Go to ${row.label} charts`}
-                      >
-                        {heading}
-                        <span className="block text-[11px] text-primary/80 group-hover:underline">
-                          View charts ↓
-                        </span>
-                      </button>
-                    ) : (
-                      heading
-                    )}
-                  </th>
-                  {systems.flatMap((system) => {
-                    const ledgers = row.ledgersFor?.(system) ?? [system]
-                    return metrics.map((m, i) => (
-                      <td
-                        key={`${system}-${m.metric}`}
-                        className={`px-3 py-2 align-top ${groupEdge(i)}`}
-                      >
-                        {row.loading ? (
-                          <div className="h-12 w-14 rounded bg-base-200 animate-pulse" />
-                        ) : ledgers.length === 0 ? (
-                          <span className="text-sm text-base-content/35">
-                            —
-                          </span>
-                        ) : (
-                          <div className="flex flex-col gap-2">
-                            {ledgers.map((ledger) => (
-                              <div key={ledger} className="flex flex-col gap-1">
-                                {/* Source name only in the first column; the
-                                    others keep an invisible copy for alignment. */}
-                                {ledgers.length > 1 && (
-                                  <span
-                                    className={`whitespace-nowrap text-[11px] text-base-content/55 ${i === 0 ? '' : 'invisible'}`}
-                                    aria-hidden={i !== 0}
-                                  >
-                                    {getLedgerDisplayName(ledger, layer)}
-                                  </span>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ledgers.map((ledger) => {
+                      const context = row.loading
+                        ? undefined
+                        : rowContext(row.data, ledger, metrics, unit, compareTo)
+                      return (
+                        <tr
+                          key={ledger}
+                          className="border-b border-base-300 last:border-b-0"
+                        >
+                          <th
+                            scope="row"
+                            className="sticky left-0 z-10 bg-base-100 pl-3 pr-1.5 py-1.5 font-normal"
+                          >
+                            <SystemName system={ledger} layer={layer} />
+                            {context && (
+                              <span className="block pl-4 text-[10px] leading-tight text-base-content/45 tabular-nums">
+                                <span className="whitespace-nowrap">
+                                  {context.label}
+                                </span>
+                                {context.since && (
+                                  <>
+                                    {' · '}
+                                    <span className="whitespace-nowrap">
+                                      vs {context.since}
+                                    </span>
+                                  </>
                                 )}
-                                <MetricStat
+                              </span>
+                            )}
+                          </th>
+                          {metrics.map((m, i) => (
+                            <td key={m.metric} className="px-1.5 py-1.5">
+                              {!widths ? (
+                                <div className="h-5 w-20 rounded bg-base-200 animate-pulse" />
+                              ) : (
+                                <CompactStat
                                   ledger={ledger}
                                   metric={m}
                                   data={row.data}
                                   unit={unit}
-                                  latestPeriod={latestPeriod}
+                                  compareTo={compareTo}
+                                  context={context}
+                                  color={getLedgerColor(ledger, layer)}
+                                  widths={widths[i]}
                                 />
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-                    ))
-                  })}
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+                              )}
+                            </td>
+                          ))}
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )
+        })}
       </div>
     </div>
   )

@@ -1,6 +1,5 @@
 import { useMemo, useContext } from 'react'
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { faDownload } from '@fortawesome/free-solid-svg-icons'
+import { ExportPngButton } from './ExportPngButton'
 import { useExportChart } from '@/hooks'
 import { useWorldMapChart } from '@/hooks/useWorldMapChart'
 import { ThemeContext } from '@/contexts'
@@ -66,15 +65,15 @@ export function WorldMapCard({
         <span className="text-sm font-semibold text-base-content leading-snug truncate min-w-0 flex-1">
           {title}
         </span>
-        <button
-          className="inline-flex items-center gap-1.5 text-xs text-base-content/40 hover:text-base-content/70 transition-colors duration-150 px-2 py-1 rounded shrink-0"
-          onClick={() => exportChart(chartRef, title.replace(/\s+/g, '-').toLowerCase() + '-map')}
-          aria-label="Download as PNG"
-          title="Download as PNG"
-        >
-          <FontAwesomeIcon icon={faDownload} className="w-3 h-3" />
-          <span>Export PNG</span>
-        </button>
+        <ExportPngButton
+          className="shrink-0"
+          onClick={() =>
+            exportChart(
+              chartRef,
+              title.replace(/\s+/g, '-').toLowerCase() + '-map'
+            )
+          }
+        />
       </div>
 
       <div className="p-4">

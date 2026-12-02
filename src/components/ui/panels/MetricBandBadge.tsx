@@ -24,10 +24,13 @@ const TONE_DOT: Record<MetricTone, string> = {
 export function MetricBandBadge({
   metric,
   value,
+  short = false,
   className = ''
 }: {
   metric: string
   value: number
+  // Use the band's shortLabel when it has one.
+  short?: boolean
   className?: string
 }) {
   const band = getMetricBand(metric, value)
@@ -39,13 +42,13 @@ export function MetricBandBadge({
     >
       <span
         tabIndex={0}
-        className={`badge badge-xs h-auto py-px px-1.5 gap-1 text-[10px] font-medium leading-tight cursor-help ${TONE_BADGE[band.tone]} ${className}`}
+        className={`badge badge-xs h-auto py-px px-1.5 gap-1 whitespace-nowrap text-[10px] font-medium leading-tight cursor-help ${TONE_BADGE[band.tone]} ${className}`}
       >
         <span
           className={`size-1 shrink-0 rounded-full ${TONE_DOT[band.tone]}`}
           aria-hidden="true"
         />
-        {band.label}
+        {short ? (band.shortLabel ?? band.label) : band.label}
       </span>
     </Tooltip>
   )

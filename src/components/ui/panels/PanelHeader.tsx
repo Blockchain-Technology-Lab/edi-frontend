@@ -3,13 +3,7 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faInfo } from '@fortawesome/free-solid-svg-icons'
 import { Tooltip } from '@/components'
 
-export function PanelInfoButton({
-  content,
-  label
-}: {
-  content: ReactNode
-  label: string
-}) {
+function InfoButton({ content, label }: { content: ReactNode; label: string }) {
   return (
     <Tooltip content={content} placement="bottom">
       <button
@@ -38,7 +32,7 @@ export function PanelHeader({
     <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 bg-base-200/50 border-b border-base-300">
       <div className="flex items-center gap-1.5">
         <span className="text-sm font-semibold text-base-content">{title}</span>
-        {info && <PanelInfoButton label={`About ${title}`} content={info} />}
+        {info && <InfoButton label={`About ${title}`} content={info} />}
       </div>
       {children}
     </div>

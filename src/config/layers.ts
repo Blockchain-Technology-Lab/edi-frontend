@@ -55,6 +55,20 @@ export type LayerChartConfig = {
   ticksOnData: boolean
 }
 
+// Defaults for the info panels (snapshot, scorecard) on the layer's page.
+export type LayerPanelConfig = {
+  // Show the panels on the page (switch on per layer as it's rolled out).
+  enabled: boolean
+  // Step size of the period picker and of the changes.
+  unit: 'year' | 'month'
+  // Change vs the previous period with data, or vs a year earlier.
+  compareTo: 'previous' | 'year-ago'
+  // Metric ids the scorecard shows side by side, in this order.
+  scorecardMetrics: string[]
+  // Metric ids in each snapshot card; all of the section's when absent.
+  snapshotMetrics?: string[]
+}
+
 export type LayerConfig = {
   enabled: boolean
   label: string
@@ -66,6 +80,7 @@ export type LayerConfig = {
   github: string
   content: ComponentType<Record<string, unknown>>
   chart: LayerChartConfig
+  panels: LayerPanelConfig
 }
 
 export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
@@ -80,7 +95,14 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     github:
       'https://github.com/Blockchain-Technology-Lab/consensus-decentralization',
     content: ConsensusContent,
-    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false }
+    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false },
+    panels: {
+      enabled: true,
+      unit: 'month',
+      compareTo: 'year-ago',
+      scorecardMetrics: ['hhi', 'nakamoto_coefficient', 'gini'],
+      snapshotMetrics: ['hhi', 'nakamoto_coefficient', 'gini', 'entropy=1']
+    }
   },
   tokenomics: {
     enabled: true,
@@ -93,7 +115,14 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     github:
       'https://github.com/Blockchain-Technology-Lab/tokenomics-decentralization',
     content: TokenomicsContent,
-    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false }
+    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false },
+    panels: {
+      enabled: true,
+      unit: 'month',
+      compareTo: 'year-ago',
+      scorecardMetrics: ['hhi', 'gini', 'shannon_entropy'],
+      snapshotMetrics: ['hhi', 'gini', 'shannon_entropy', 'mpr']
+    }
   },
   software: {
     enabled: true,
@@ -106,7 +135,14 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     github:
       'https://github.com/Blockchain-Technology-Lab/software-decentralization',
     content: SoftwareContent,
-    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false }
+    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false },
+    panels: {
+      enabled: true,
+      unit: 'month',
+      compareTo: 'previous',
+      scorecardMetrics: ['hhi', 'entropy', 'max_power_ratio'],
+      snapshotMetrics: ['hhi', 'entropy', 'max_power_ratio', 'total_entities']
+    }
   },
   network: {
     enabled: true,
@@ -119,7 +155,19 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     github:
       'https://github.com/Blockchain-Technology-Lab/network-decentralization',
     content: NetworkContent,
-    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false }
+    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false },
+    panels: {
+      enabled: true,
+      unit: 'month',
+      compareTo: 'year-ago',
+      scorecardMetrics: ['hhi', 'nakamoto_coefficient', 'max_power_ratio'],
+      snapshotMetrics: [
+        'hhi',
+        'nakamoto_coefficient',
+        'max_power_ratio',
+        'total_entities'
+      ]
+    }
   },
   geography: {
     enabled: true,
@@ -132,7 +180,19 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     github:
       'https://github.com/Blockchain-Technology-Lab/network-decentralization/tree/main/bitcoin',
     content: GeographyContent,
-    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false }
+    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false },
+    panels: {
+      enabled: true,
+      unit: 'month',
+      compareTo: 'year-ago',
+      scorecardMetrics: ['hhi', 'nakamoto_coefficient', 'entropy_1'],
+      snapshotMetrics: [
+        'hhi',
+        'nakamoto_coefficient',
+        'max_power_ratio',
+        'entropy_1'
+      ]
+    }
   },
   governance: {
     enabled: true,
@@ -145,7 +205,13 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     github:
       'https://github.com/Blockchain-Technology-Lab/governance-decentralization',
     content: GovernanceContent,
-    chart: { spanGaps: true, htmlTooltip: true, ticksOnData: true }
+    chart: { spanGaps: true, htmlTooltip: true, ticksOnData: true },
+    panels: {
+      enabled: true,
+      unit: 'year',
+      compareTo: 'previous',
+      scorecardMetrics: ['hhi', 'gini', 'shannon_entropy']
+    }
   }
 }
 
