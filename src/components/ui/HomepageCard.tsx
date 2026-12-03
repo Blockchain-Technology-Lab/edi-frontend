@@ -29,7 +29,7 @@ export function HomepageCard({
   return (
     <div
       onClick={!disabled ? onPress : undefined}
-      className={`group card border border-base-300 bg-base-100 overflow-hidden transition-all duration-200
+      className={`group card border border-base-300 bg-base-100 overflow-hidden transition-all duration-200 has-[button:focus-visible]:outline-2 has-[button:focus-visible]:outline-offset-2 has-[button:focus-visible]:outline-primary
         ${disabled
           ? 'opacity-60 cursor-not-allowed'
           : 'cursor-pointer hover:shadow-lg hover:border-primary/30 hover:-translate-y-0.5'
@@ -54,7 +54,20 @@ export function HomepageCard({
           {icon}
         </div>
 
-        <h2 className="text-base font-semibold text-base-content leading-tight pr-6">{title}</h2>
+        <h2 className="text-base font-semibold text-base-content leading-tight pr-6">
+          {/* The card's keyboard control (mouse clicks anywhere on the card). */}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              onPress()
+            }}
+            disabled={disabled}
+            className="text-left focus-visible:outline-none disabled:cursor-not-allowed"
+          >
+            {title}
+          </button>
+        </h2>
         <p className="text-xs text-base-content/60 leading-relaxed">{desc}</p>
 
         {(github || methodologyLink) && (

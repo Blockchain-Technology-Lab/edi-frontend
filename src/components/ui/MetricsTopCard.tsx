@@ -20,7 +20,7 @@ export function MetricsTopCard({
 }: MetricsTopCardProps) {
   if (layout === 'split-50-50') {
     return (
-      <div id={id} className="scroll-mt-24 card border border-base-300 shadow-sm overflow-hidden bg-base-100">
+      <div id={id} className="card border border-base-300 shadow-sm overflow-hidden bg-base-100">
         <div className={`flex flex-col lg:flex-row items-stretch gap-0 ${imagePosition === 'left' ? '' : 'lg:flex-row-reverse'}`}>
           <figure className="w-full lg:w-1/2 h-48 lg:h-auto overflow-hidden bg-base-200 shrink-0">
             <img src={imageSrc} alt={title} className="w-full h-full object-cover" />
@@ -36,7 +36,7 @@ export function MetricsTopCard({
 
   if (control) {
     return (
-      <div id={id} className="scroll-mt-24 card border border-base-300 shadow-sm overflow-hidden bg-base-100">
+      <div id={id} className="card border border-base-300 shadow-sm overflow-hidden bg-base-100">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 p-5 sm:p-6">
           <figure className="w-full sm:w-36 xl:w-44 h-32 sm:h-28 overflow-hidden rounded-lg bg-base-200 shrink-0">
             <img src={imageSrc} alt={title} className="object-cover w-full h-full" />
@@ -60,7 +60,7 @@ export function MetricsTopCard({
   }
 
   return (
-    <div id={id} className="scroll-mt-24 card lg:card-side border border-base-300 shadow-sm overflow-hidden bg-base-100">
+    <div id={id} className="card lg:card-side border border-base-300 shadow-sm overflow-hidden bg-base-100">
       <figure className="w-full lg:w-64 xl:w-72 lg:shrink-0 h-40 sm:h-48 lg:h-auto overflow-hidden bg-base-200">
         <img src={imageSrc} alt={title} className="object-cover w-full h-full" />
       </figure>

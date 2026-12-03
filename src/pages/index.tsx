@@ -23,7 +23,8 @@ export default function HomePage() {
     <div className="space-y-8">
       {/* Intro card */}
       <HomeTopCard
-        title=""
+        eyebrow=""
+        title="Decentralisation, layer by layer"
         description="The Edinburgh Decentralisation Index (EDI) studies blockchain decentralisation from first principles, archives relevant datasets, develops metrics, and offers a dashboard to track decentralisation trends over time and across systems."
         imageSrc={EDI_CARD}
         btnWebsite="Website"

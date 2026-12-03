@@ -22,6 +22,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
 import { ExportPngButton, TOOLBAR_BUTTON } from './ExportPngButton'
+import { LAYER_CONFIG } from '@/config/layers'
 
 // Wraps an FA IconDefinition as a ComponentType compatible with AccordionGroup
 function faIcon(icon: IconDefinition) {
@@ -120,6 +121,13 @@ export function RadarChart({
     null
   )
 
+  // A platform hidden while highlighted (e.g. switched off under the
+  // pointer) stops being highlighted, so the others don't stay faded.
+  const highlighted =
+    hoveredDatasetIndex !== null && visibleDatasets.has(hoveredDatasetIndex)
+      ? hoveredDatasetIndex
+      : null
+
   // Use the segmented transform so datasets include _missingIndices for the
   // radarMissingSpokes plugin to draw dashed centre→axis spokes.
   const chartData = useMemo(() => transformRadarDataWithSegments(data), [data])
@@ -129,10 +137,10 @@ export function RadarChart({
   const filteredChartData = useMemo(() => {
     const datasets = chartData.datasets.flatMap((dataset, index) => {
       if (!visibleDatasets.has(index)) return []
-      if (hoveredDatasetIndex === null) return [dataset]
+      if (highlighted === null) return [dataset]
       const color = dataset.borderColor as string
       return [
-        index === hoveredDatasetIndex
+        index === highlighted
           ? {
               ...dataset,
               borderWidth: 3,
@@ -147,7 +155,7 @@ export function RadarChart({
       ]
     })
     return { ...chartData, datasets }
-  }, [chartData, visibleDatasets, hoveredDatasetIndex])
+  }, [chartData, visibleDatasets, highlighted])
 
   // Shown platforms, with their colours, for the score table.
   const visible = data.flatMap((point, index) =>
@@ -229,7 +237,7 @@ export function RadarChart({
         'Consensus participation rates',
         'Block production diversity'
       ],
-      color: '#3B82F6',
+      color: LAYER_CONFIG.consensus.color,
       icon: faIcon(faCubes)
     },
     {
@@ -252,7 +260,7 @@ export function RadarChart({
         'Economic incentive alignment',
         'Staking participation'
       ],
-      color: '#10B981',
+      color: LAYER_CONFIG.tokenomics.color,
       icon: faIcon(faCoins)
     },
     {
@@ -275,7 +283,7 @@ export function RadarChart({
         'Implementation varieties',
         'Development governance'
       ],
-      color: '#F59E0B',
+      color: LAYER_CONFIG.software.color,
       icon: faIcon(faCode)
     },
     {
@@ -300,7 +308,7 @@ export function RadarChart({
         'Network resilience',
         'Operational independence'
       ],
-      color: '#EF4444',
+      color: LAYER_CONFIG.network.color,
       icon: faIcon(faNetworkWired)
     },
     {
@@ -324,7 +332,7 @@ export function RadarChart({
         'Regulatory jurisdiction diversity',
         'Physical infrastructure distribution'
       ],
-      color: '#8B5CF6',
+      color: LAYER_CONFIG.geography.color,
       icon: faIcon(faGlobe)
     }
   ]
@@ -334,7 +342,7 @@ export function RadarChart({
       className={`card border border-base-300 shadow-sm bg-base-100 overflow-hidden ${className}`}
     >
       {/* Card header */}
-      <div className="flex items-center justify-between gap-3 border-b border-base-300 bg-linear-to-r from-primary/8 via-base-200/50 to-base-200/50 px-4 py-2.5 sm:px-5 sm:py-3">
+      <div className="flex items-center justify-between gap-3 border-b border-base-300 bg-base-200/50 px-4 py-2.5 sm:px-5 sm:py-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <span
             className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary ring-1 ring-primary/20 sm:size-10"
@@ -395,7 +403,7 @@ export function RadarChart({
               items={data}
               selectedIndices={visibleDatasets}
               onChange={handleDatasetToggle}
-              hoveredIndex={hoveredDatasetIndex}
+              hoveredIndex={highlighted}
               onHoverChange={setHoveredDatasetIndex}
             />
             {/* Square; on phones it also uses the card's side padding. */}
@@ -421,9 +429,7 @@ export function RadarChart({
               layers={chartData.labels}
               platforms={visible}
               hoveredProtocol={
-                hoveredDatasetIndex === null
-                  ? null
-                  : data[hoveredDatasetIndex]?.protocol
+                highlighted === null ? null : data[highlighted]?.protocol
               }
               onHoverChange={(protocol) =>
                 setHoveredDatasetIndex(

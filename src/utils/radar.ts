@@ -283,9 +283,8 @@ export function withAlpha(color: string, alpha: number) {
 const DARK_TEXT = 'rgba(255, 255, 255, 0.85)'
 
 // The score table's notes, shared by the page and the exported image.
-export const RADAR_SCORES_NOTE =
-  'Scores run from 0 (centre) to 100 (edge); higher means more decentralised.'
-export const RADAR_BEST_NOTE = 'Bold: highest score for that layer.'
+export const RADAR_SCORES_NOTE = '0-100; higher is more decentralised.'
+export const RADAR_BEST_NOTE = 'Bold: best per layer.'
 
 // A platform's score on a layer ("Consensus", ...), or null when missing.
 export function getRadarScore(point: RadarDataPoint, layer: string) {

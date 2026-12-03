@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Outlet } from '@tanstack/react-router'
 import * as RadixTooltip from '@radix-ui/react-tooltip'
 import {
@@ -15,21 +16,34 @@ import { useKeyboardShortcuts } from '@/hooks'
 export function RootLayout() {
   useKeyboardShortcuts()
 
+  // Keep in-page jumps (scrollIntoView, #links) clear of the sticky header.
+  const topRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const top = topRef.current
+    if (!top) return
+    const root = document.documentElement
+    const observer = new ResizeObserver(() => {
+      root.style.scrollPaddingTop = `${top.offsetHeight + 16}px`
+    })
+    observer.observe(top)
+    return () => {
+      observer.disconnect()
+      root.style.scrollPaddingTop = ''
+    }
+  }, [])
+
   return (
     <RadixTooltip.Provider delayDuration={300}>
       <div className="min-h-screen flex flex-col bg-base-100">
         <GoogleAnalytics />
-        <LoadingBar />
         <CommandPalette />
 
-        {/* Fixed header + nav bar */}
-        <div className="fixed top-0 left-0 right-0 z-50">
+        {/* Header + nav bar, kept at the top while the page scrolls */}
+        <div ref={topRef} className="sticky top-0 z-50">
           <Header />
           <TopNav />
+          <LoadingBar />
         </div>
-
-        {/* Spacer — same height as the fixed header+nav so content starts below it */}
-        <div className="h-32 shrink-0" aria-hidden="true" />
 
         {/* Main content — window scrolls, no inner scroll container */}
         <main className="flex-1 pb-16">

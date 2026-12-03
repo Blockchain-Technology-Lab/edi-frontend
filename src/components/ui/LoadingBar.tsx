@@ -1,41 +1,33 @@
 import { useEffect, useState } from 'react'
 import { useRouterState } from '@tanstack/react-router'
 
+// A thin progress line along the bottom of its (positioned) parent while a
+// route loads. It always completes and hides when loading ends, however
+// quickly that happens.
 export function LoadingBar() {
-  const [isLoading, setIsLoading] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const { isLoading: routerLoading } = useRouterState()
+  const loading = useRouterState({ select: (state) => state.isLoading })
+  const [progress, setProgress] = useState<number | null>(null)
 
   useEffect(() => {
-    if (routerLoading) {
-      setIsLoading(true)
+    if (loading) {
       setProgress(30)
-
-      const timer = setTimeout(() => {
-        setProgress(70)
-      }, 100)
-
-      const completeTimer = setTimeout(() => {
-        setProgress(100)
-        setTimeout(() => {
-          setIsLoading(false)
-          setProgress(0)
-        }, 200)
-      }, 500)
-
-      return () => {
-        clearTimeout(timer)
-        clearTimeout(completeTimer)
-      }
+      const timer = setTimeout(() => setProgress(70), 150)
+      return () => clearTimeout(timer)
     }
-  }, [routerLoading])
+    setProgress((current) => (current === null ? null : 100))
+    const timer = setTimeout(() => setProgress(null), 300)
+    return () => clearTimeout(timer)
+  }, [loading])
 
-  if (!isLoading) return null
+  if (progress === null) return null
 
   return (
-    <div className="fixed top-[128px] left-0 right-0 z-50 h-0.5 bg-base-300">
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5"
+    >
       <div
-        className="h-full bg-primary transition-all duration-300 ease-out"
+        className="h-full bg-primary transition-[width] duration-300 ease-out"
         style={{ width: `${progress}%` }}
       />
     </div>

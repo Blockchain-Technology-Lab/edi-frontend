@@ -75,6 +75,8 @@ export type LayerConfig = {
   path: string
   methodologyPath: string
   icon: IconDefinition
+  // Accent for the layer's icon (menu, Decentralisation Compass).
+  color: string
   desc: string
   cardImage: string
   github: string
@@ -90,6 +92,7 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     path: consensusTo,
     methodologyPath: `${methodologyTo}/consensus`,
     icon: faCubes,
+    color: '#3B82F6',
     desc: 'This layer describes the decentralisation of block production over time.',
     cardImage: CONSENSUS_CARD,
     github:
@@ -110,6 +113,7 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     path: tokenomicsTo,
     methodologyPath: `${methodologyTo}/tokenomics`,
     icon: faCoins,
+    color: '#10B981',
     desc: 'This layer describes the decentralisation of token ownership over time.',
     cardImage: TOKENOMICS_CARD,
     github:
@@ -130,6 +134,7 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     path: softwareTo,
     methodologyPath: `${methodologyTo}/software`,
     icon: faCode,
+    color: '#F59E0B',
     desc: 'This layer describes the decentralisation of the development of full node software projects over time.',
     cardImage: SOFTWARE_CARD,
     github:
@@ -150,6 +155,7 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     path: networkTo,
     methodologyPath: `${methodologyTo}/network`,
     icon: faNetworkWired,
+    color: '#EF4444',
     desc: 'This layer describes the decentralisation of nodes over time, in terms of the service providers (organisations) they use.',
     cardImage: NETWORK_CARD,
     github:
@@ -175,6 +181,7 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     path: geographyTo,
     methodologyPath: `${methodologyTo}/geography`,
     icon: faGlobe,
+    color: '#8B5CF6',
     desc: 'This layer describes the geographic decentralisation of nodes over time.',
     cardImage: GEOGRAPHY_CARD,
     github:
@@ -200,6 +207,7 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     path: governanceTo,
     methodologyPath: `${methodologyTo}/governance`,
     icon: faGavel,
+    color: '#EC4899',
     desc: 'This layer describes the governance structures and processes in place within blockchain networks. We plan to publish this layer soon.',
     cardImage: GOVERNANCE_CARD,
     github:

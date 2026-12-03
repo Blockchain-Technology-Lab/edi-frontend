@@ -15,8 +15,9 @@ export const ThemeContext = createContext<ThemeContextType>({
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<DaisyTheme>(() => {
-    const saved = localStorage.getItem('theme') as DaisyTheme | null
-    return saved || 'silk'
+    // Ignore themes saved by older versions of the site (e.g. 'dark').
+    const saved = localStorage.getItem('theme')
+    return saved === 'dim' || saved === 'silk' ? saved : 'silk'
   })
 
   // Sync data-theme and localStorage when theme changes
