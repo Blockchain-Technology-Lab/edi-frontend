@@ -6,20 +6,42 @@ export const EXPORT_MAX_WIDTH = 3840
 
 // Re-draws a Chart.js chart at a pixel density high enough for `width`, so
 // the export is rendered at full resolution rather than upscaled from the
-// on-screen bitmap. Returns a function that restores the on-screen render.
-function renderAtWidth(chart: Chart, width: number) {
+// on-screen bitmap. `showLegend` turns the chart's legend on for the export
+// only. Returns a function that restores the on-screen render.
+function renderAtWidth(chart: Chart, width: number, showLegend = false) {
   const previous = chart.options.devicePixelRatio
+  const legend = chart.options.plugins?.legend
+  const legendShown = legend?.display
   chart.options.devicePixelRatio = Math.max(
     width / chart.width,
     window.devicePixelRatio || 1
   )
+  if (showLegend && legend) legend.display = true
   chart.resize()
   chart.update('none')
   return () => {
     chart.options.devicePixelRatio = previous
+    if (showLegend && legend) legend.display = legendShown
     chart.resize()
     chart.update('none')
   }
+}
+
+// A full-resolution copy of a Chart.js chart drawn `width` pixels wide, for
+// composing into a larger export image.
+export function snapshotChart(
+  canvas: HTMLCanvasElement,
+  width: number,
+  showLegend = false
+): HTMLCanvasElement {
+  const chart = Chart.getChart(canvas)
+  const restore = chart ? renderAtWidth(chart, width, showLegend) : undefined
+  const copy = document.createElement('canvas')
+  copy.width = canvas.width
+  copy.height = canvas.height
+  copy.getContext('2d')?.drawImage(canvas, 0, 0)
+  restore?.()
+  return copy
 }
 
 interface ExportOptions {

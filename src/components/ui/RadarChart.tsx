@@ -1,15 +1,7 @@
-import {
-  useRef,
-  useState,
-  useContext,
-  useMemo,
-  useCallback
-} from 'react'
+import { useRef, useState, useContext, useMemo, useCallback } from 'react'
 import { Radar } from 'react-chartjs-2'
 import {
   Chart as ChartJS,
-  type ChartEvent,
-  type LegendItem,
   RadialLinearScale,
   PointElement,
   LineElement,
@@ -18,15 +10,18 @@ import {
   Legend
 } from 'chart.js'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { faCompass } from '@fortawesome/free-regular-svg-icons'
 import {
   faCubes,
   faCoins,
   faNetworkWired,
   faCode,
-  faGlobe
+  faGlobe,
+  faComment,
+  faCommentSlash
 } from '@fortawesome/free-solid-svg-icons'
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
-import { ExportPngButton } from './ExportPngButton'
+import { ExportPngButton, TOOLBAR_BUTTON } from './ExportPngButton'
 
 // Wraps an FA IconDefinition as a ComponentType compatible with AccordionGroup
 function faIcon(icon: IconDefinition) {
@@ -51,12 +46,25 @@ function faIcon(icon: IconDefinition) {
 }
 import { ThemeContext } from '@/contexts'
 import { useExportChart } from '@/hooks'
+import { snapshotChart } from '@/hooks/exportChartAsPNG'
+import { useElementWidth } from '@/hooks/useElementWidth'
+import { useWatermarkPlugin } from '@/hooks/useWatermarkPlugin'
+import {
+  drawRadarWithScores,
+  RADAR_IMAGE_CHART_WIDTH,
+  type RadarScoresPlatform
+} from './radarImage'
 import type { RadarDataPoint } from '@/hooks/useRadarCsv'
 import {
   transformRadarDataWithSegments,
   getRadarChartOptions,
-  LINECHART_WATERMARK_WHITE,
-  LINECHART_WATERMARK_BLACK
+  getProtocolColor,
+  getRadarScore,
+  getBestRadarScore,
+  RADAR_SCORES_NOTE,
+  RADAR_BEST_NOTE,
+  withAlpha,
+  RADAR_PLUGINS
 } from '@/utils'
 import { ProtocolToggleGroup } from './ProtocolToggleGroup'
 import { AccordionGroup } from './AccordionGroup'
@@ -99,131 +107,102 @@ export function RadarChart({
 }: RadarChartProps) {
   const { theme: resolvedTheme } = useContext(ThemeContext)
   const chartRef = useRef<HTMLCanvasElement | null>(null)
+  // Narrow charts put the axis labels inside the radar, to leave it room.
+  const boxRef = useRef<HTMLDivElement | null>(null)
+  const boxWidth = useElementWidth(boxRef)
+  const compact = boxWidth > 0 && boxWidth < 480
   const exportChart = useExportChart()
   const [visibleDatasets, setVisibleDatasets] = useState<Set<number>>(
     new Set(Array.from({ length: data.length }, (_, i) => i))
   )
   const [tooltipEnabled, setTooltipEnabled] = useState(true)
-  const [recentlyClickedDataset, setRecentlyClickedDataset] = useState<
-    number | null
-  >(null)
   const [hoveredDatasetIndex, setHoveredDatasetIndex] = useState<number | null>(
     null
   )
 
   // Use the segmented transform so datasets include _missingIndices for the
   // radarMissingSpokes plugin to draw dashed centre→axis spokes.
-  const chartData = transformRadarDataWithSegments(data)
+  const chartData = useMemo(() => transformRadarDataWithSegments(data), [data])
 
-
-  // Filter datasets based on visibility
-  const filteredChartData = {
-    ...chartData,
-    datasets: chartData.datasets
-      .filter((_, index) => visibleDatasets.has(index))
-      .map((dataset, idx) => {
-        // Apply hover effect to the hovered dataset
-        if (hoveredDatasetIndex !== null) {
-          // Find the original index of this dataset
-          let originalIndex = 0
-          let count = 0
-          for (let i = 0; i < chartData.datasets.length; i++) {
-            if (visibleDatasets.has(i)) {
-              if (count === idx) {
-                originalIndex = i
-                break
-              }
-              count++
-            }
-          }
-
-          if (originalIndex === hoveredDatasetIndex) {
-            return {
+  // Visible platforms only; a hovered platform is brought forward and the
+  // others faded.
+  const filteredChartData = useMemo(() => {
+    const datasets = chartData.datasets.flatMap((dataset, index) => {
+      if (!visibleDatasets.has(index)) return []
+      if (hoveredDatasetIndex === null) return [dataset]
+      const color = dataset.borderColor as string
+      return [
+        index === hoveredDatasetIndex
+          ? {
               ...dataset,
-              borderWidth:
-                (dataset.borderWidth as number | number[]) instanceof Array
-                  ? (dataset.borderWidth as number[]).map(
-                      (w) => (w as number) + 2
-                    )
-                  : ((dataset.borderWidth as number) || 2) + 2,
-              opacity: 1
+              borderWidth: 3,
+              backgroundColor: withAlpha(color, 0.22)
             }
-          } else {
-            return {
+          : {
               ...dataset,
-              opacity: 0.3
+              borderColor: withAlpha(color, 0.2),
+              pointBackgroundColor: withAlpha(color, 0.2),
+              backgroundColor: 'transparent'
             }
-          }
-        }
-        return dataset
-      })
-  }
+      ]
+    })
+    return { ...chartData, datasets }
+  }, [chartData, visibleDatasets, hoveredDatasetIndex])
 
-  const handleDatasetToggle = useCallback(
-    (index: number) => {
-      const newVisibleDatasets = new Set(visibleDatasets)
-      if (newVisibleDatasets.has(index)) {
-        newVisibleDatasets.delete(index)
-      } else {
-        newVisibleDatasets.add(index)
-      }
-      setVisibleDatasets(newVisibleDatasets)
-
-      // Show visual feedback for legend click
-      setRecentlyClickedDataset(index)
-      setTimeout(() => setRecentlyClickedDataset(null), 500)
-    },
-    [visibleDatasets]
+  // Shown platforms, with their colours, for the score table.
+  const visible = data.flatMap((point, index) =>
+    visibleDatasets.has(index)
+      ? [{ ...point, color: getProtocolColor(point.protocol, index).border }]
+      : []
   )
 
+  const handleDatasetToggle = useCallback((index: number) => {
+    setVisibleDatasets((previous) => {
+      const next = new Set(previous)
+      if (next.has(index)) next.delete(index)
+      else next.add(index)
+      return next
+    })
+  }, [])
 
   const options = useMemo(() => {
-    if (resolvedTheme) {
-      const baseOptions = getRadarChartOptions(
-        resolvedTheme === 'dim' ? 'dark' : 'light'
-      )
-      return {
-        ...baseOptions,
-        // expose the full (unfiltered) datasets to the tooltip callbacks
-        _allDatasets: chartData.datasets,
-        plugins: {
-          ...baseOptions.plugins,
-          tooltip: {
-            ...baseOptions.plugins?.tooltip,
-            enabled: tooltipEnabled
-          },
-          legend: {
-            ...baseOptions.plugins?.legend,
-            onClick: (_event: ChartEvent, legendItem: LegendItem) => {
-              const index = legendItem.datasetIndex
-              if (index !== undefined) {
-                handleDatasetToggle(index)
-              }
-            }
-          }
-        }
+    const baseOptions = getRadarChartOptions(
+      resolvedTheme === 'dim' ? 'dark' : 'light',
+      compact
+    )
+    return {
+      ...baseOptions,
+      plugins: {
+        ...baseOptions.plugins,
+        tooltip: { ...baseOptions.plugins?.tooltip, enabled: tooltipEnabled }
       }
     }
-  }, [resolvedTheme, tooltipEnabled, chartData.datasets, handleDatasetToggle])
+  }, [resolvedTheme, tooltipEnabled, compact])
 
-  const handleExport = () => {
-    exportChart(chartRef, title.toLowerCase().replace(/\s+/g, '-'), {
-      watermarkSrc: watermarkSrc,
-      watermarkSize: 60,
-      watermarkOpacity: 0.1
+  // Attached to this chart only (global registration draws it twice).
+  const watermark = useWatermarkPlugin<'radar'>(resolvedTheme, {
+    atCanvasCorner: true,
+    fitWidth: 520
+  })
+  const plugins = useMemo(() => [...RADAR_PLUGINS, watermark], [watermark])
+
+  // The chart (with a legend, which the page shows as chips) beside the
+  // score table, as one image.
+  const handleExport = async () => {
+    if (!chartRef.current) return
+    const image = await drawRadarWithScores({
+      title,
+      description,
+      chart: snapshotChart(chartRef.current, RADAR_IMAGE_CHART_WIDTH, true),
+      layers: chartData.labels,
+      platforms: visible
     })
+    exportChart({ current: image }, title.toLowerCase().replace(/\s+/g, '-'))
   }
-
-  const watermarkSrc =
-    resolvedTheme === 'dim'
-      ? LINECHART_WATERMARK_WHITE
-      : LINECHART_WATERMARK_BLACK
 
   if (!data || data.length === 0) {
     return <RadarChartSkeleton className={className} />
   }
-
-  if (!options) return null
 
   const linkClass = `font-medium underline underline-offset-2 decoration-primary/40 hover:decoration-primary transition-colors duration-150 ${
     resolvedTheme === 'dim' ? 'text-primary' : 'text-base-content/80'
@@ -351,82 +330,109 @@ export function RadarChart({
   ]
 
   return (
-    <div className={`card border border-base-300 shadow-sm bg-base-100 overflow-hidden ${className}`}>
+    <div
+      className={`card border border-base-300 shadow-sm bg-base-100 overflow-hidden ${className}`}
+    >
       {/* Card header */}
-      <div className="flex items-start justify-between gap-3 px-4 sm:px-6 py-3 sm:py-4 bg-base-200/50 border-b border-base-300">
-        <div className="min-w-0 flex-1">
-          <h3 className="text-base sm:text-lg font-serif font-bold text-base-content leading-tight">{title}</h3>
-          {description && (
-            <p className="text-xs sm:text-sm text-base-content/60 mt-1 leading-relaxed">{description}</p>
-          )}
-        </div>
-        <div className="flex items-center gap-2 shrink-0 mt-0.5">
-          <label
-            className="inline-flex items-center gap-1.5 text-xs text-base-content/40 hover:text-base-content/70 transition-colors duration-150 px-2 py-1 rounded cursor-pointer select-none"
-            title="Toggle hover tooltip"
+      <div className="flex items-center justify-between gap-3 border-b border-base-300 bg-linear-to-r from-primary/8 via-base-200/50 to-base-200/50 px-4 py-2.5 sm:px-5 sm:py-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <span
+            className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/12 text-primary ring-1 ring-primary/20 sm:size-10"
+            aria-hidden
           >
-            <input
-              type="checkbox"
-              checked={tooltipEnabled}
-              onChange={() => setTooltipEnabled((v) => !v)}
-              className="toggle toggle-xs toggle-primary"
-              aria-label="Toggle hover tooltip"
+            <FontAwesomeIcon icon={faCompass} className="text-lg sm:text-xl" />
+          </span>
+          <div className="min-w-0">
+            <h3 className="font-serif text-base font-bold leading-tight text-base-content sm:text-lg">
+              {title}
+            </h3>
+            {description && (
+              <p className="text-xs leading-snug text-base-content/60 sm:text-sm">
+                {description}
+              </p>
+            )}
+          </div>
+        </div>
+        <div
+          role="toolbar"
+          aria-label="Chart options"
+          className="flex shrink-0 items-center gap-0.5 rounded-lg border border-base-300 bg-base-100 p-0.5 shadow-xs"
+        >
+          <button
+            type="button"
+            aria-pressed={tooltipEnabled}
+            onClick={() => setTooltipEnabled((v) => !v)}
+            className={TOOLBAR_BUTTON}
+            title={
+              tooltipEnabled
+                ? 'Hide values when hovering the chart'
+                : 'Show values when hovering the chart'
+            }
+          >
+            <FontAwesomeIcon
+              icon={tooltipEnabled ? faComment : faCommentSlash}
+              className="w-3.5"
             />
-            <span className="hidden sm:inline">Tooltip</span>
-          </label>
-          {showExport && <ExportPngButton compact onClick={handleExport} />}
+            <span className="hidden sm:inline">Tooltips</span>
+            <span className="sr-only sm:hidden">
+              Tooltips {tooltipEnabled ? 'on' : 'off'}
+            </span>
+          </button>
+          {showExport && (
+            <>
+              <span className="h-4 w-px bg-base-300" aria-hidden />
+              <ExportPngButton toolbar compact onClick={handleExport} />
+            </>
+          )}
         </div>
       </div>
 
-      <div className="p-3 sm:p-6">
-
-        {/* System Selection Toggle - iPhone Style Toggle Switches */}
-        <ProtocolToggleGroup
-          items={data}
-          selectedIndices={visibleDatasets}
-          onChange={handleDatasetToggle}
-          recentlyClickedIndex={recentlyClickedDataset}
-          hoveredIndex={hoveredDatasetIndex}
-          onHoverChange={setHoveredDatasetIndex}
-        />
-
-        {/* Chart Container - Split Layout */}
-        <div className="flex flex-col lg:flex-row gap-2 sm:gap-4 relative">
-          {/* Left Side - Chart (2/3 width on desktop, full on mobile) */}
-          <div
-            className="w-full lg:w-2/3 relative"
-            style={{ height: 'clamp(300px, 60vh, 500px)' }}
-          >
-            <Radar
-              data={filteredChartData}
-              options={options}
-              ref={(ref) => {
-                if (ref) {
-                  chartRef.current = ref.canvas
-                }
-              }}
+      {/* Chart beside the scores and layer notes when the card is wide. */}
+      <div className="@container">
+        <div className="grid gap-4 p-4 sm:p-6 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @4xl:gap-6">
+          <div className="flex min-w-0 flex-col gap-3">
+            <ProtocolToggleGroup
+              items={data}
+              selectedIndices={visibleDatasets}
+              onChange={handleDatasetToggle}
+              hoveredIndex={hoveredDatasetIndex}
+              onHoverChange={setHoveredDatasetIndex}
             />
-
-            {/* Watermark Image - Ultra Responsive */}
-            <img
-              src={watermarkSrc}
-              alt="Edinburgh Decentralisation Index"
-              className="absolute top-1 left-1 sm:top-3 sm:left-3 md:top-4 md:left-4 lg:top-6 lg:left-6 opacity-10 pointer-events-none select-none z-10"
-              style={{
-                width: 'clamp(40px, 8vw, 120px)',
-                height: 'clamp(40px, 8vw, 120px)',
-                objectFit: 'contain',
-                userSelect: 'none',
-                WebkitUserSelect: 'none',
-                MozUserSelect: 'none',
-                msUserSelect: 'none'
-              }}
-              draggable={false}
-            />
+            {/* Square; on phones it also uses the card's side padding. */}
+            <div
+              ref={boxRef}
+              className="relative -mx-2 aspect-square @md:mx-auto @md:w-full @md:max-w-[36rem]"
+            >
+              <Radar
+                data={filteredChartData}
+                options={options}
+                plugins={plugins}
+                ref={(ref) => {
+                  if (ref) {
+                    chartRef.current = ref.canvas
+                  }
+                }}
+              />
+            </div>
           </div>
 
-          {/* Right Side - Information Panel (1/3 width on desktop, full on mobile) */}
-          <div className="w-full lg:w-1/3 bg-base-200/60 border border-base-300 rounded-xl p-3 sm:p-4">
+          <div className="flex min-w-0 flex-col gap-4">
+            <RadarScores
+              layers={chartData.labels}
+              platforms={visible}
+              hoveredProtocol={
+                hoveredDatasetIndex === null
+                  ? null
+                  : data[hoveredDatasetIndex]?.protocol
+              }
+              onHoverChange={(protocol) =>
+                setHoveredDatasetIndex(
+                  protocol === null
+                    ? null
+                    : data.findIndex((d) => d.protocol === protocol)
+                )
+              }
+            />
             <AccordionGroup
               items={EDI_LAYERS.map((layer) => ({
                 id: layer.name,
@@ -438,22 +444,107 @@ export function RadarChart({
             />
           </div>
         </div>
-
       </div>
+    </div>
+  )
+}
+
+// The scores behind the radar, one row per layer; the best score in each row
+// is in bold. Hovering a platform's column highlights it on the chart.
+function RadarScores({
+  layers,
+  platforms,
+  hoveredProtocol,
+  onHoverChange
+}: {
+  layers: string[]
+  platforms: RadarScoresPlatform[]
+  hoveredProtocol: string | null
+  onHoverChange: (protocol: string | null) => void
+}) {
+  if (platforms.length === 0) {
+    return (
+      <p className="rounded-lg border border-dashed border-base-300 p-4 text-center text-sm text-base-content/55">
+        Select a platform to see its scores.
+      </p>
+    )
+  }
+  return (
+    <div className="overflow-hidden rounded-lg border border-base-300">
+      <table className="w-full table-fixed text-sm">
+        <thead className="bg-base-200 text-xs text-base-content/70">
+          <tr>
+            <th className="w-[30%] px-3 py-2 text-left font-semibold">Layer</th>
+            {platforms.map((p) => (
+              <th
+                key={p.protocol}
+                className="px-1 py-2 text-right text-[11px] font-semibold capitalize @md:text-xs"
+                onMouseEnter={() => onHoverChange(p.protocol)}
+                onMouseLeave={() => onHoverChange(null)}
+              >
+                <span className="flex flex-col items-end gap-1 @md:flex-row @md:items-center @md:justify-end @md:gap-1.5">
+                  <span
+                    className="size-2 shrink-0 rounded-full"
+                    style={{
+                      backgroundColor: p.color
+                    }}
+                  />
+                  <span className="truncate">{p.protocol}</span>
+                </span>
+              </th>
+            ))}
+            <th className="w-2" aria-hidden />
+          </tr>
+        </thead>
+        <tbody>
+          {layers.map((layer) => {
+            const best = getBestRadarScore(platforms, layer)
+            return (
+              <tr key={layer} className="border-t border-base-300">
+                <td className="px-3 py-1.5 text-base-content/80">{layer}</td>
+                {platforms.map((p) => (
+                  <td
+                    key={p.protocol}
+                    className={`px-1 py-1.5 text-right tabular-nums transition-opacity ${
+                      getRadarScore(p, layer) === best
+                        ? 'font-semibold text-base-content'
+                        : 'text-base-content/70'
+                    } ${
+                      hoveredProtocol && hoveredProtocol !== p.protocol
+                        ? 'opacity-40'
+                        : ''
+                    }`}
+                  >
+                    {getRadarScore(p, layer)?.toFixed(1) ?? '—'}
+                  </td>
+                ))}
+                <td aria-hidden />
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <p className="border-t border-base-300 bg-base-200/40 px-3 py-1.5 text-[11px] leading-snug text-base-content/55">
+        {RADAR_SCORES_NOTE} {RADAR_BEST_NOTE}
+      </p>
     </div>
   )
 }
 
 function RadarChartSkeleton({ className = '' }: { className?: string }) {
   return (
-    <div className={`card border border-base-300 shadow-sm bg-base-100 overflow-hidden ${className}`}>
+    <div
+      className={`card border border-base-300 shadow-sm bg-base-100 overflow-hidden ${className}`}
+    >
       <div className="px-4 sm:px-6 py-3 sm:py-4 bg-base-200/50 border-b border-base-300">
         <div className="h-5 w-48 bg-base-200 animate-pulse rounded" />
       </div>
       <div className="p-6 flex items-center justify-center h-64">
         <div className="text-center space-y-3">
           <div className="loading loading-spinner loading-md text-primary" />
-          <p className="text-xs text-base-content/50">Loading comparison data…</p>
+          <p className="text-xs text-base-content/50">
+            Loading comparison data…
+          </p>
         </div>
       </div>
     </div>

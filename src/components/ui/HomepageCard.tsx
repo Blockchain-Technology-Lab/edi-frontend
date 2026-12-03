@@ -35,7 +35,7 @@ export function HomepageCard({
           : 'cursor-pointer hover:shadow-lg hover:border-primary/30 hover:-translate-y-0.5'
         }`}
     >
-      <figure className="relative w-full h-36 sm:h-44 overflow-hidden bg-base-200">
+      <figure className="relative aspect-[2/1] w-full overflow-hidden bg-base-200">
         <img
           src={background}
           alt={title}

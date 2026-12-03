@@ -187,13 +187,13 @@ export function transformRadarDataWithSegments(data: RadarDataPoint[]) {
       label:
         protocol.protocol.charAt(0).toUpperCase() + protocol.protocol.slice(1),
       data: solidData,
-      backgroundColor: protocolColors?.background || 'rgba(128, 128, 128, 0.2)',
+      // Light fill, so overlapping platforms stay readable.
+      backgroundColor: withAlpha(lineColor || 'rgba(128, 128, 128, 1)', 0.06),
       borderColor: lineColor || 'rgba(128, 128, 128, 1)',
       borderWidth: 2,
       pointBackgroundColor: pointColor || 'rgba(128, 128, 128, 1)',
-      pointBorderColor: '#fff',
-      pointRadius: 4,
-      pointHoverRadius: 6,
+      pointRadius: 3,
+      pointHoverRadius: 5,
       fill: true,
       spanGaps: false,
       // Custom flags used by the drawing plugin
@@ -272,142 +272,150 @@ const radarMissingSpokesPlugin = {
   }
 }
 
-const horizontalLabelsPlugin = {
-  id: 'horizontalLabels',
-  afterDraw: (chart: ChartJS<'radar'>) => {
-    const { ctx, scales } = chart
-    const scale = scales.r as unknown as RadarScaleRuntime
-    const labels = scale.pointLabels
-    const labelCount = labels.length
+// Sets the alpha of an `rgba(...)` colour; other formats are returned as-is.
+export function withAlpha(color: string, alpha: number) {
+  return color.replace(
+    /rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)(?:,\s*[\d.]+)?\s*\)/,
+    `rgba($1, $2, $3, ${alpha})`
+  )
+}
 
-    const centerX = scale.xCenter
-    const centerY = scale.yCenter
-    const radius = scale.drawingArea + 20
+const DARK_TEXT = 'rgba(255, 255, 255, 0.85)'
 
+// The score table's notes, shared by the page and the exported image.
+export const RADAR_SCORES_NOTE =
+  'Scores run from 0 (centre) to 100 (edge); higher means more decentralised.'
+export const RADAR_BEST_NOTE = 'Bold: highest score for that layer.'
+
+// A platform's score on a layer ("Consensus", ...), or null when missing.
+export function getRadarScore(point: RadarDataPoint, layer: string) {
+  const value =
+    point[layer.toLowerCase() as keyof Omit<RadarDataPoint, 'protocol'>]
+  return value ? value : null
+}
+
+// The highest score on a layer among `points`, to pick out in the table;
+// null when there is nothing to compare.
+export function getBestRadarScore(points: RadarDataPoint[], layer: string) {
+  if (points.length < 2) return null
+  return Math.max(...points.map((p) => getRadarScore(p, layer) ?? 0))
+}
+
+// Compact charts hide the usual labels outside the radar (they take most of
+// a phone's width) and draw them inside instead, partway along each spoke,
+// on a small backdrop so they stay readable over the grid and fills.
+const radarInnerLabelsPlugin = {
+  id: 'radarInnerLabels',
+  afterDatasetsDraw: (chart: ChartJS<'radar'>) => {
+    const scale = chart.scales.r as unknown as RadarScaleRuntime & {
+      options: { pointLabels?: { display?: boolean } }
+    }
+    if (!scale || scale.options.pointLabels?.display !== false) return
+    const labels = (chart.data.labels ?? []) as string[]
+    const text = scale.options.pointLabels?.color ?? '#374151'
+    const { ctx } = chart
+    const radius = scale.drawingArea * 0.42
     ctx.save()
-    ctx.font = '12px sans-serif'
+    ctx.font = '600 11px Inter, ui-sans-serif, system-ui, sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    const pointLabelColor =
-      (scale.options.pointLabels?.color as string | undefined) || '#374151'
-    ctx.fillStyle = pointLabelColor
-
-    labels.forEach((label: string, i: number) => {
-      const angle = (i / labelCount) * (2 * Math.PI) - Math.PI / 2
-
-      const x = centerX + Math.cos(angle) * radius
-      const y = centerY + Math.sin(angle) * radius
-
-      // Always draw text horizontal (not rotated)
+    labels.forEach((label, i) => {
+      const angle = (i / labels.length) * 2 * Math.PI - Math.PI / 2
+      const x = scale.xCenter + Math.cos(angle) * radius
+      const y = scale.yCenter + Math.sin(angle) * radius
+      const width = ctx.measureText(label).width + 12
+      ctx.fillStyle =
+        text === DARK_TEXT
+          ? 'rgba(29, 35, 42, 0.85)'
+          : 'rgba(255, 255, 255, 0.85)'
+      ctx.beginPath()
+      ctx.roundRect(x - width / 2, y - 9, width, 18, 9)
+      ctx.fill()
+      ctx.fillStyle = text
       ctx.fillText(label, x, y)
     })
-
     ctx.restore()
   }
 }
 
+// Plugins the radar chart attaches itself (not registered globally).
+export const RADAR_PLUGINS = [radarMissingSpokesPlugin, radarInnerLabelsPlugin]
+
+// `compact` (narrow charts) puts the axis labels inside the radar.
 export function getRadarChartOptions(
-  theme: 'light' | 'dark' = 'light'
+  theme: 'light' | 'dark' = 'light',
+  compact = false
 ): ChartOptions<'radar'> {
-  const textColor = theme === 'dark' ? '#ffffff' : '#374151'
+  const dark = theme === 'dark'
+  const textColor = dark ? DARK_TEXT : '#374151'
+  const surface = dark ? '#1d232a' : '#ffffff'
 
   return {
     responsive: true,
     maintainAspectRatio: false,
+    layout: { padding: compact ? 8 : 4 },
+    elements: {
+      line: { tension: 0 },
+      point: { borderColor: surface, borderWidth: 1.5 }
+    },
     plugins: {
+      // Hidden on screen (the platform chips do this); shown in exports.
       legend: {
         display: false,
-        position: 'top' as const,
+        position: 'bottom' as const,
         labels: {
           color: textColor,
-          font: {
-            size: 12,
-            weight: 900 as const
-          },
           usePointStyle: true,
           pointStyle: 'circle' as const,
-          padding: 20
+          boxWidth: 8,
+          boxHeight: 8,
+          padding: 16,
+          font: { size: 12, weight: 600 }
         }
       },
       tooltip: {
-        backgroundColor:
-          theme === 'dark' ? 'rgba(0, 0, 0, 0.8)' : 'rgba(255, 255, 255, 0.9)',
+        backgroundColor: dark
+          ? 'rgba(17, 24, 39, 0.95)'
+          : 'rgba(255, 255, 255, 0.97)',
         titleColor: textColor,
         bodyColor: textColor,
-        borderColor: '#808080',
-        borderWidth: 0,
+        borderColor: dark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.1)',
+        borderWidth: 1,
         cornerRadius: 8,
-        displayColors: true,
+        padding: 10,
+        boxPadding: 4,
+        usePointStyle: true,
+        titleFont: { weight: 600 },
+        // Highest score first.
+        itemSort: (a: TooltipItem<'radar'>, b: TooltipItem<'radar'>) =>
+          Number(b.raw ?? -1) - Number(a.raw ?? -1),
         callbacks: {
-          title: function (tooltipItems: TooltipItem<'radar'>[]) {
-            if (!tooltipItems || tooltipItems.length === 0) return ''
-            // Show the metric name (e.g., "Consensus", "Tokenomics")
-            const labels = tooltipItems[0].chart.data.labels || []
-            return labels[tooltipItems[0].dataIndex] || ''
-          },
-          label: function (context: TooltipItem<'radar'>) {
+          label: (context: TooltipItem<'radar'>) => {
+            const value = context.raw
             const label = context.dataset?.label || ''
-            const dataIndex = context.dataIndex
-            const dataset = context.dataset || {}
-
-            const rawValue = Array.isArray(dataset.data)
-              ? dataset.data[dataIndex]
-              : context.raw
-
-            if (
-              rawValue == null ||
-              rawValue === undefined ||
-              Number.isNaN(rawValue)
-            ) {
-              return `${label}: N/A`
-            }
-
-            const numeric = Number(rawValue)
-            if (Number.isNaN(numeric)) return `${label}: N/A`
-
-            return `${label}: ${numeric.toFixed(1)}`
+            return value == null || Number.isNaN(Number(value))
+              ? `${label}: N/A`
+              : `${label}: ${Number(value).toFixed(1)}`
           }
         }
-      },
-      horizontalLabels: horizontalLabelsPlugin,
-      // Draw dashed spokes for missing axes
-      radarMissingSpokes: radarMissingSpokesPlugin
+      }
     },
     scales: {
       r: {
-        beginAtZero: true,
-        max: 100,
         min: 0,
-        startAngle: 0,
-        ticks: {
-          stepSize: 20,
-          display: false,
-          showLabelBackdrop: false,
-          color: textColor,
-          font: {
-            size: 12,
-            weight: 'bold' as const
-          },
-          backdropColor: 'rgba(255, 255, 255, 0.9)',
-          backdropPadding: 4,
-          callback: function (value: unknown) {
-            return value
-          },
-          z: 10
-        },
+        max: 100,
+        ticks: { stepSize: 20, display: false },
         grid: {
-          color: '#D3D3D3',
-          circular: true
+          color: dark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.08)'
         },
         angleLines: {
-          color: '#A9A9A9'
+          color: dark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(0, 0, 0, 0.1)'
         },
         pointLabels: {
+          display: !compact,
           color: textColor,
-          font: {
-            size: 12,
-            weight: 600 as const
-          }
+          padding: 10,
+          font: { size: 12, weight: 600 }
         }
       }
     },
@@ -416,11 +424,8 @@ export function getRadarChartOptions(
       mode: 'index' as const
     },
     animation: {
-      duration: 750,
-      easing: 'easeInOutQuart' as const,
-      animateDatasetVisibility: true,
-      animateScale: true,
-      animateRotate: true
+      duration: 600,
+      easing: 'easeOutQuart' as const
     }
   } as unknown as ChartOptions<'radar'>
 }

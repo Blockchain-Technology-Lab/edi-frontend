@@ -10,9 +10,10 @@ import {
 } from 'chart.js'
 
 import { useExportChart } from '@/hooks'
+import { useWatermarkPlugin } from '@/hooks/useWatermarkPlugin'
 
 import { useRef, useMemo, useContext } from 'react'
-import { createWatermarkPlugin, CHART_FONT, getChartThemeTokens } from '@/utils'
+import { CHART_FONT, getChartThemeTokens } from '@/utils'
 import { ThemeContext } from '@/contexts'
 
 ChartJS.register(ArcElement, Tooltip, Legend)
@@ -31,10 +32,7 @@ export function DoughnutChart({ data, fileName }: DoughnutProps) {
     if (resolvedTheme) return getDoughnutChartOptions(resolvedTheme)
   }, [resolvedTheme])
 
-  const watermark = useMemo(
-    () => createWatermarkPlugin(resolvedTheme),
-    [resolvedTheme]
-  )
+  const watermark = useWatermarkPlugin(resolvedTheme)
 
   return (
     <div className="space-y-3">

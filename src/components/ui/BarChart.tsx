@@ -8,11 +8,12 @@ import {
   Tooltip,
   Legend
 } from 'chart.js'
-import { useContext, useMemo, useRef, type ReactNode } from 'react'
+import { useContext, useRef, type ReactNode } from 'react'
 import { ThemeContext } from '@/contexts'
-import { createWatermarkPlugin, getChartThemeTokens } from '@/utils'
+import { getChartThemeTokens } from '@/utils'
 import { type NetworkBarEntry, prepareBarChartData } from '@/utils'
 import { useExportChart } from '@/hooks'
+import { useWatermarkPlugin } from '@/hooks/useWatermarkPlugin'
 import { Tooltip as InfoTooltip } from '@/components'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faInfo } from '@fortawesome/free-solid-svg-icons'
@@ -39,10 +40,7 @@ export function BarChart({
   const chartRef = useRef<HTMLCanvasElement | null>(null)
   const exportChart = useExportChart()
 
-  const watermark = useMemo(
-    () => createWatermarkPlugin(resolvedTheme),
-    [resolvedTheme]
-  )
+  const watermark = useWatermarkPlugin(resolvedTheme)
 
   if (loading) {
     const skeletonHeights = [65, 40, 80, 55, 70, 45, 90, 60, 35, 75]

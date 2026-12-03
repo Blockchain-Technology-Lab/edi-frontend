@@ -1,4 +1,9 @@
-import { HomepageCard, HomeTopCard, RadarChart } from '@/components'
+import {
+  BalancedGrid,
+  HomepageCard,
+  HomeTopCard,
+  RadarChart
+} from '@/components'
 import { useRadarCsv } from '@/hooks'
 import { EDI_CARD, RADAR_CSV } from '@/utils/paths'
 import { useNavigate } from '@tanstack/react-router'
@@ -57,7 +62,8 @@ export default function HomePage() {
         <h2 className="text-xs font-mono font-semibold text-base-content/40 uppercase tracking-[0.16em] mb-4">
           Layers
         </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
+        {/* Columns follow the section's width, keeping every row full. */}
+        <BalancedGrid>
           {LAYER_KEYS.map(key => {
             const cfg = LAYER_CONFIG[key]
             return (
@@ -73,7 +79,7 @@ export default function HomePage() {
               />
             )
           })}
-        </div>
+        </BalancedGrid>
       </div>
     </div>
   )

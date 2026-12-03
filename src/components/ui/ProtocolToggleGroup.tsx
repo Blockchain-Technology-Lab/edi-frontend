@@ -1,4 +1,5 @@
-import { BASE_LEDGERS } from '@/utils'
+import { getProtocolColor, withAlpha } from '@/utils'
+import { BalancedGrid } from './BalancedGrid'
 import { TogglePill } from './TogglePill'
 
 interface ProtocolToggleGroupProps {
@@ -6,80 +7,82 @@ interface ProtocolToggleGroupProps {
   selectedIndices: Set<number>
   onChange: (index: number) => void
   className?: string
-  recentlyClickedIndex?: number | null
   hoveredIndex?: number | null
   onHoverChange?: (index: number | null) => void
 }
 
+// One chip per platform with an on/off switch: tap to show or hide it,
+// hover to highlight it.
 export function ProtocolToggleGroup({
   items,
   selectedIndices,
   onChange,
   className = '',
-  recentlyClickedIndex = null,
   hoveredIndex = null,
   onHoverChange
 }: ProtocolToggleGroupProps) {
   return (
-    <div className={`mb-1 sm:mb-4 ${className}`}>
-      <div className="flex flex-wrap gap-2 sm:gap-4">
+    <div
+      role="group"
+      aria-label="Platforms shown on the chart"
+      className={className}
+    >
+      {/* Fills the row evenly, every row full (4 platforms: 2 × 2 or 4). */}
+      <BalancedGrid minItemWidth={128} gap={8}>
         {items.map((item, index) => {
-          const ledger =
-            BASE_LEDGERS[
-              item.protocol.toLowerCase() as keyof typeof BASE_LEDGERS
-            ]
-          const color = ledger?.color || 'rgba(128, 128, 128, 1)'
-          const isChecked = selectedIndices.has(index)
-
+          const color =
+            getProtocolColor(item.protocol, index).border ?? '#808080'
+          const on = selectedIndices.has(index)
+          const name =
+            item.protocol.charAt(0).toUpperCase() + item.protocol.slice(1)
           return (
-            <div
+            <label
               key={item.protocol}
-              className={`flex items-center gap-2 sm:gap-3 px-2 sm:px-4 py-2 sm:py-3 rounded-lg bg-base-300 hover:bg-base-200 transition-all whitespace-nowrap ${
-                recentlyClickedIndex === index ? 'scale-105' : ''
-              } ${hoveredIndex === index ? 'ring-1 ring-offset-0' : ''}`}
-              onMouseEnter={() => onHoverChange?.(index)}
+              title={on ? `Hide ${name}` : `Show ${name}`}
+              onMouseEnter={() => on && onHoverChange?.(index)}
               onMouseLeave={() => onHoverChange?.(null)}
+              className={`group flex h-8 min-w-0 cursor-pointer select-none items-center justify-between gap-1.5 rounded-full border pl-2.5 pr-1.5 text-[13px] font-medium sm:h-9 sm:gap-2 sm:pl-3 sm:text-sm transition-all duration-150 active:scale-[0.97] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary ${
+                on
+                  ? 'text-base-content shadow-xs hover:shadow-sm'
+                  : 'border-dashed border-base-300 bg-transparent text-base-content/50 hover:border-base-content/30 hover:text-base-content/80'
+              }`}
+              // Shown platforms are tinted in their colour; the border
+              // strengthens while the platform is highlighted.
               style={
-                recentlyClickedIndex === index
+                on
                   ? {
-                      boxShadow: `0 0 0 2px ${
-                        BASE_LEDGERS[
-                          item.protocol.toLowerCase() as keyof typeof BASE_LEDGERS
-                        ]?.color || 'rgba(128, 128, 128, 1)'
-                      }`,
-                      transition: 'all 0.3s ease-out'
+                      backgroundColor: withAlpha(color, 0.08),
+                      borderColor: withAlpha(
+                        color,
+                        hoveredIndex === index ? 0.8 : 0.35
+                      )
                     }
-                  : hoveredIndex === index
-                    ? {
-                        boxShadow: `0 0 8px ${color}80`,
-                        transition: 'all 0.2s ease-out'
-                      }
-                    : { transition: 'all 0.3s ease-out' }
+                  : undefined
               }
             >
-              <div className="flex items-center gap-2 sm:gap-3">
-                <div
-                  className="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full"
-                  style={{ backgroundColor: color }}
+              <span className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+                <span
+                  className="size-1.5 shrink-0 rounded-full sm:size-2 transition-opacity"
+                  style={{ backgroundColor: color, opacity: on ? 1 : 0.5 }}
+                  aria-hidden
                 />
-                <span className="text-xs sm:text-sm font-medium capitalize">
-                  {item.protocol}
-                </span>
-              </div>
-
-              <label className="relative inline-flex cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isChecked}
-                  onChange={() => onChange(index)}
-                  className="sr-only peer"
-                />
-                <TogglePill checked={isChecked} color={color} size="rsp" uncheckedClass="bg-base-200" />
-              </label>
-            </div>
+                <span className="truncate">{name}</span>
+              </span>
+              {/* iPhone-style switch in the platform's colour. */}
+              <input
+                type="checkbox"
+                role="switch"
+                checked={on}
+                onChange={() => onChange(index)}
+                onFocus={() => on && onHoverChange?.(index)}
+                onBlur={() => onHoverChange?.(null)}
+                className="peer sr-only"
+              />
+              <TogglePill checked={on} color={color} size="compact" hoverable />
+            </label>
           )
         })}
-      </div>
+      </BalancedGrid>
     </div>
   )
 }

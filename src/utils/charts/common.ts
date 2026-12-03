@@ -231,26 +231,48 @@ export function getWatermarkStyle(theme?: string) {
 
 // Attach per chart (its `plugins`), not with Chart.register: a registered
 // plugin applies to every chart on the page, e.g. the maps.
-export function createWatermarkPlugin(theme?: string): Plugin {
-  const { imageSrc, fontColor } = getWatermarkStyle(theme)
+// Options, for charts (like the radar) that need them:
+// - `atCanvasCorner`: the canvas corner rather than the plot area's, which
+//   moves with the chart's padding;
+// - `fitWidth`: shrink it on charts narrower than this many pixels.
+// `theme` may be a function, read on every draw, so a chart that outlives a
+// theme change still draws the right watermark (see useWatermarkPlugin).
+export function createWatermarkPlugin(
+  theme?: string | (() => string | undefined),
+  { atCanvasCorner = false, fitWidth = 0 } = {}
+): Plugin {
 
   return {
     id: 'customCanvasBackgroundImage',
     beforeDraw: (chart) => {
       // Check if `Image` is defined (only available in browser)
       if (typeof window !== 'undefined' && typeof Image !== 'undefined') {
-        const { ctx, chartArea } = chart
+        const { ctx } = chart
+        const chartArea = atCanvasCorner
+          ? { top: 0, left: 0 }
+          : chart.chartArea
         // Ensure context and chartArea are available
         if (!ctx || !chartArea) return
+        const scale = fitWidth ? Math.min(1, chart.width / fitWidth) : 1
+        const {
+          imageSrc,
+          fontColor,
+          date: currentDate
+        } = getWatermarkStyle(typeof theme === 'function' ? theme() : theme)
 
         const image = new Image()
         image.src = imageSrc
 
-        const currentDate = getWatermarkStyle(theme).date
-
         if (image.complete) {
           // Image is loaded, draw it on the chart
-          drawWatermark(ctx, chartArea, image, currentDate, fontColor)
+          drawWatermark(
+            ctx,
+            chartArea,
+            image,
+            currentDate,
+            fontColor,
+            scale
+          )
         } else {
           // Image is not loaded, wait for it
           image.onload = () => {
@@ -258,10 +280,11 @@ export function createWatermarkPlugin(theme?: string): Plugin {
             if (chart && chart.ctx && chartArea) {
               drawWatermark(
                 chart.ctx,
-                chart.chartArea,
+                chartArea,
                 image,
                 currentDate,
-                fontColor
+                fontColor,
+                scale
               )
 
               chart.draw() // Redraw the chart after watermark is applied
@@ -297,20 +320,30 @@ export function drawWatermark(
   chartArea: { top: number; left: number },
   image: HTMLImageElement,
   date: string,
-  fontColor: string
+  fontColor: string,
+  scale = 1
 ) {
   const { top, left } = chartArea
-  const x_image = left + WATERMARK.inset
-  const y_image = top + WATERMARK.inset
+  const x_image = left + WATERMARK.inset * scale
+  const y_image = top + WATERMARK.inset * scale
 
-  const x_date = x_image + WATERMARK.dateOffset
-  const y_date = y_image + WATERMARK.dateOffset
+  const x_date = x_image + WATERMARK.dateOffset * scale
+  const y_date = y_image + WATERMARK.dateOffset * scale
 
   ctx.save() // Save the current canvas state
   ctx.globalAlpha = WATERMARK.opacity
-  ctx.drawImage(image, x_image, y_image, WATERMARK.width, WATERMARK.height)
+  ctx.drawImage(
+    image,
+    x_image,
+    y_image,
+    WATERMARK.width * scale,
+    WATERMARK.height * scale
+  )
 
-  ctx.font = WATERMARK.font
+  ctx.font = WATERMARK.font.replace(
+    /\d+px/,
+    (px) => `${parseFloat(px) * scale}px`
+  )
   ctx.textAlign = 'right'
   ctx.textBaseline = 'middle'
   ctx.fillStyle = fontColor // text color

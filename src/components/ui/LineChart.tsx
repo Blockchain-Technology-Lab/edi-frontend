@@ -14,9 +14,9 @@ import {
   Legend
 } from 'chart.js'
 import { useChartData, useExportChart } from '@/hooks'
+import { useWatermarkPlugin } from '@/hooks/useWatermarkPlugin'
 import { RangeSlider } from '@/components'
 import {
-  createWatermarkPlugin,
   type LayerType,
   CHART_FONT,
   getChartThemeTokens
@@ -244,10 +244,7 @@ export function LineChart({
     tooltipExtraLines
   ])
 
-  const watermark = useMemo(
-    () => createWatermarkPlugin(resolvedTheme),
-    [resolvedTheme]
-  )
+  const watermark = useWatermarkPlugin(resolvedTheme)
 
   useEffect(() => {
     ChartJS.register(
