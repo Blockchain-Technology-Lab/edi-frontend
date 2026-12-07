@@ -9,7 +9,8 @@ import {
   faNetworkWired,
   faGlobe,
   faCircleQuestion,
-  faGavel
+  faGavel,
+  faServer
 } from '@fortawesome/free-solid-svg-icons'
 import type { IconDefinition } from '@fortawesome/fontawesome-svg-core'
 
@@ -30,7 +31,8 @@ const iconMap: Record<string, IconDefinition> = {
   Globe: faGlobe,
   Hive: faScaleBalanced,
   CircleHelp: faCircleQuestion,
-  Gavel: faGavel
+  Gavel: faGavel,
+  Server: faServer
 }
 
 
@@ -42,6 +44,7 @@ const topicLabels: Record<string, string> = {
   Network: 'Network',
   Globe: 'Geography',
   Gavel: 'Governance',
+  Server: 'Client API',
   House: 'General',
   Image: 'General',
   CircleHelp: 'General'
@@ -86,6 +89,12 @@ const topicAccents: Record<
     icon: 'text-rose-500',
     border: 'border-l-rose-500',
     ring: 'border-rose-500/30'
+  },
+  'Client API': {
+    badge: 'bg-indigo-500/10',
+    icon: 'text-indigo-500',
+    border: 'border-l-indigo-500',
+    ring: 'border-indigo-500/30'
   },
   General: {
     badge: 'bg-slate-500/10',

@@ -9,7 +9,8 @@ import {
   faNetworkWired,
   faCode,
   faGlobe,
-  faGavel
+  faGavel,
+  faServer
 } from '@fortawesome/free-solid-svg-icons'
 import {
   consensusTo,
@@ -18,6 +19,7 @@ import {
   softwareTo,
   geographyTo,
   governanceTo,
+  clientApiTo,
   methodologyTo
 } from '@/routes/routePaths'
 import {
@@ -26,7 +28,8 @@ import {
   SOFTWARE_CARD,
   NETWORK_CARD,
   GEOGRAPHY_CARD,
-  GOVERNANCE_CARD
+  GOVERNANCE_CARD,
+  CLIENT_API_CARD
 } from '@/utils/paths'
 import {
   ConsensusContent,
@@ -34,7 +37,8 @@ import {
   NetworkContent,
   SoftwareContent,
   GeographyContent,
-  GovernanceContent
+  GovernanceContent,
+  ClientApiContent
 } from '@/content'
 
 export type LayerKey =
@@ -43,6 +47,7 @@ export type LayerKey =
   | 'software'
   | 'network'
   | 'geography'
+  | 'clientApi'
   | 'governance'
 
 // Line-chart behaviour for the layer's charts.
@@ -194,6 +199,26 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
       ]
     }
   },
+  clientApi: {
+    enabled: true,
+    label: 'Client API',
+    path: clientApiTo,
+    methodologyPath: `${methodologyTo}/client-api`,
+    icon: faServer,
+    color: '#6366F1',
+    desc: 'This layer describes the decentralisation of RPC traffic across client API providers over time.',
+    cardImage: CLIENT_API_CARD,
+    github: 'https://github.com/Blockchain-Technology-Lab',
+    content: ClientApiContent,
+    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false },
+    // Off: the page has its own Concentration Metrics panel.
+    panels: {
+      enabled: false,
+      unit: 'month',
+      compareTo: 'previous',
+      scorecardMetrics: []
+    }
+  },
   governance: {
     enabled: true,
     label: 'Governance',
@@ -217,3 +242,8 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
 }
 
 export const LAYER_KEYS = Object.keys(LAYER_CONFIG) as LayerKey[]
+
+// Layers with enabled: true — use this anywhere a disabled layer should not appear.
+export const ENABLED_LAYER_KEYS = LAYER_KEYS.filter(
+  (key) => LAYER_CONFIG[key].enabled
+)

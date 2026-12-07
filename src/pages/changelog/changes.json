@@ -130,5 +130,15 @@
       "Doughnut charts added for the authorship distributions of the 3 projects."
     ],
     "icon": "Gavel"
+  },
+  {
+    "date": "2026-12-07",
+    "title": "Client API layer released",
+    "description": [
+      "Initial release of the client API layer, describing the decentralisation of RPC traffic across client API providers.",
+      "Stacked area chart added for the estimated RPC traffic share of 38 providers, from July 2025 to November 2026.",
+      "Concentration metrics added for the latest Tranco list date: Nakamoto coefficient, Herfindahl-Hirschman index (HHI) and concentration ratios."
+    ],
+    "icon": "Server"
   }
 ]
