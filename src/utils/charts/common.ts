@@ -6,17 +6,59 @@ import {
   getLedgerDisplayName
 } from '@/utils'
 
-import type { Plugin } from 'chart.js'
+import type { Plugin, ScriptableContext } from 'chart.js'
 import type { DataEntry } from '@/utils/types'
 
 type LedgerDataset = {
   label: string
-  data: { x: Date; y: number }[]
+  // null y = no value for that point (e.g. Gini undefined with only one
+  // approver) - keeps the x position with no point drawn; the line shows a
+  // gap there unless the chart's spanGaps is set (LAYER_CONFIG chart).
+  data: { x: Date; y: number | null; raw?: DataEntry }[]
   borderColor: string
   backgroundColor: string
   fill: boolean
-  pointRadius?: number
-  pointHoverRadius?: number
+  pointRadius?: number | ((ctx: ScriptableContext<'line'>) => number)
+  pointHoverRadius?: number | ((ctx: ScriptableContext<'line'>) => number)
+  pointBorderWidth?: number | ((ctx: ScriptableContext<'line'>) => number)
+  pointHoverBorderWidth?: number | ((ctx: ScriptableContext<'line'>) => number)
+  pointBorderColor?: string | ((ctx: ScriptableContext<'line'>) => string)
+  hidden?: boolean
+}
+
+// Sparse series (e.g. yearly governance metrics) get larger points with a
+// background-coloured halo; dense series keep small dots to avoid clutter.
+const SPARSE_SERIES_MAX_POINTS = 30
+
+function isSparseSeries(ctx: ScriptableContext<'line'>): boolean {
+  return ctx.dataset.data.length <= SPARSE_SERIES_MAX_POINTS
+}
+
+// Card background (daisyUI base-100), so the halo matches either theme.
+function getPointHaloColor(ctx: ScriptableContext<'line'>): string {
+  const canvas = ctx.chart.canvas
+  if (typeof window === 'undefined' || !canvas) return '#ffffff'
+  const value = getComputedStyle(canvas)
+    .getPropertyValue('--color-base-100')
+    .trim()
+  return value || '#ffffff'
+}
+
+// A point with gaps (or the chart edge) on both sides is easy to miss at the
+// default radius - draw it larger so it still reads as a real data point.
+function isIsolatedPoint(ctx: ScriptableContext<'line'>): boolean {
+  const data = ctx.dataset.data as unknown as { y: number | null }[]
+  // With spanGaps the line joins across nulls, so a point is only isolated
+  // when it is the series' sole value.
+  if ((ctx.chart.options as { spanGaps?: boolean | number }).spanGaps) {
+    return data.filter((p) => p.y !== null && p.y !== undefined).length === 1
+  }
+  const prev = data[ctx.dataIndex - 1]?.y
+  const next = data[ctx.dataIndex + 1]?.y
+  return (
+    (prev === null || prev === undefined) &&
+    (next === null || next === undefined)
+  )
 }
 
 type LedgerDatasets = {
@@ -65,7 +107,9 @@ export type ChartData = {
 export function getChartData(
   metric: string,
   type: LayerType,
-  data: DataEntry[]
+  data: DataEntry[],
+  // Unselected ledgers start hidden/struck-through, not excluded.
+  selectedSystems?: Set<string>
 ) {
   if (!data) return
   const { minValue, maxValue } = findMinMaxValues(data)
@@ -83,7 +127,7 @@ export function getChartData(
 
   return {
     labels: buildLabels(data, minValue, maxValue),
-    datasets: buildDatasets(data, metric, ledgerColorMap, type)
+    datasets: buildDatasets(data, metric, ledgerColorMap, type, selectedSystems)
   }
 }
 
@@ -112,7 +156,8 @@ function buildDatasets(
   data: DataEntry[],
   metric: string,
   ledgerColorMap: { [key: string]: string },
-  layer: LayerType
+  layer: LayerType,
+  selectedSystems?: Set<string>
 ) {
   // Initialize ledger datasets for the current metric
   const ledgerDatasets = {} as LedgerDatasets
@@ -122,7 +167,12 @@ function buildDatasets(
     const ledger = entry.ledger
     const rawValue = entry[metric]
 
-    if (!ledger || typeof rawValue !== 'number' || isNaN(rawValue)) return
+    // undefined = this metric doesn't apply to the entry at all; skip it
+    // entirely. null/NaN = the value is legitimately missing for this point
+    // (e.g. Gini with only one approver); keep the point as a gap instead.
+    if (!ledger || rawValue === undefined) return
+    const value =
+      typeof rawValue === 'number' && !isNaN(rawValue) ? rawValue : null
 
     if (!ledgerDatasets[ledger]) {
       ledgerDatasets[ledger] = {
@@ -132,13 +182,25 @@ function buildDatasets(
         borderColor: ledgerColorMap[ledger],
         backgroundColor: ledgerColorMap[ledger],
         fill: false,
-        pointRadius: 1.5,
-        pointHoverRadius: 3
+        pointRadius: (ctx) => {
+          if (!isSparseSeries(ctx)) return isIsolatedPoint(ctx) ? 4 : 1.5
+          return isIsolatedPoint(ctx) ? 6 : 4.5
+        },
+        pointHoverRadius: (ctx) => {
+          if (!isSparseSeries(ctx)) return isIsolatedPoint(ctx) ? 6 : 3
+          return isIsolatedPoint(ctx) ? 8 : 6.5
+        },
+        pointBorderWidth: (ctx) => (isSparseSeries(ctx) ? 2 : 1),
+        pointHoverBorderWidth: (ctx) => (isSparseSeries(ctx) ? 2 : 1),
+        pointBorderColor: (ctx) =>
+          isSparseSeries(ctx) ? getPointHaloColor(ctx) : ledgerColorMap[ledger],
+        hidden: selectedSystems ? !selectedSystems.has(ledger) : false
       }
     }
     ledgerDatasets[ledger].data.push({
       x: entry.date,
-      y: rawValue as number
+      y: value,
+      raw: entry
     })
   })
 

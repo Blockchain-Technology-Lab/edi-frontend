@@ -1,4 +1,10 @@
-import { useMemo, useState } from 'react'
+import {
+  useMemo,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction
+} from 'react'
 import {
   LayerTopCard,
   MetricsTopCard,
@@ -6,15 +12,9 @@ import {
   SystemSelector,
   RadioGroup,
   DoughnutCard,
-  BinaryToggle
+  BinaryToggle,
+  type Metric
 } from '@/components'
-import {
-  useGovernanceCsv,
-  useGovernanceCommunityDiscussionMetricsCsv,
-  useGovernanceGithubMetricsCsv,
-  useGovernanceProposalMetricsCsv,
-  usePersistedSystemSelection
-} from '@/hooks'
 import {
   GOVERNANCE_AUTHORSHIP_DOUGHNUTS,
   GOVERNANCE_COMMUNITY_DISCUSSION_METRICS,
@@ -22,15 +22,31 @@ import {
   GOVERNANCE_GITHUB_METRICS,
   GOVERNANCE_METRICS,
   GOVERNANCE_PROPOSAL_METRICS,
+  GOVERNANCE_RATIFICATION_OVERVIEW_METRICS,
+  GOVERNANCE_RATIFICATION_METRICS,
+  //  GOVERNANCE_ACD_MEETING_METRICS,
   getGovernanceAuthorshipCsvPath,
+  getDiscussionSourcesForLedger,
   getOrderedSystemsForLayer,
   GOVERNANCE_LEDGERS,
   type GovernanceCommunityDiscussionRole,
   type GovernanceGranularity,
-  type GovernanceGithubRole
+  type GovernanceGithubRole,
+  type GovernanceRatificationOverviewMetric,
+  type GovernanceRatificationApproverScope,
+  type GovernanceRatificationPrStatus
 } from '@/utils'
+import {
+  useGovernanceCsv,
+  useGovernanceCommunityDiscussionMetricsCsv,
+  useGovernanceGithubMetricsCsv,
+  useGovernanceProposalMetricsCsv,
+  useGovernanceRatificationOverviewMetricsCsv,
+  useGovernanceRatificationDecentralisationMetricsCsv,
+  usePersistedSystemSelection
+} from '@/hooks'
+import type { DataEntry } from '@/utils/types'
 import { LAYER_CONFIG } from '@/config/layers'
-
 
 const GITHUB_ROLE_ITEMS: Array<{ label: string; value: GovernanceGithubRole }> =
   [
@@ -49,25 +65,196 @@ const COMMUNITY_ROLE_ITEMS: Array<{
   { label: 'Participant', value: 'participant' }
 ]
 
+type UserActivityLabels = { users: string; activities: string }
+
+// Tooltip wording for n_users / n_activities, per role.
+const GITHUB_ROLE_ACTIVITY_LABELS: Record<
+  GovernanceGithubRole,
+  UserActivityLabels
+> = {
+  pr_author: { users: 'authors', activities: 'PRs' },
+  reviewer: { users: 'reviewers', activities: 'reviews' },
+  commenter: { users: 'commenters', activities: 'comments' },
+  participant: { users: 'participants', activities: 'activities' }
+}
+
+const COMMUNITY_ROLE_ACTIVITY_LABELS: Record<
+  GovernanceCommunityDiscussionRole,
+  UserActivityLabels
+> = {
+  poster: { users: 'posters', activities: 'posts' },
+  commenter: { users: 'commenters', activities: 'comments' },
+  participant: { users: 'participants', activities: 'activities' }
+}
+
+// Tooltip context lines, shared by every governance section.
+
+// ["2,241 commenters · 8,109 comments"], or [] when any count is missing.
+function countsLines(
+  ...parts: Array<[value: unknown, noun: string]>
+): string[] {
+  if (parts.some(([value]) => typeof value !== 'number')) return []
+  return [
+    parts
+      .map(
+        ([value, noun]) =>
+          `${(value as number).toLocaleString('en-GB')} ${noun}`
+      )
+      .join(' · ')
+  ]
+}
+
+function userActivityTooltipLines(
+  point: DataEntry,
+  labels: UserActivityLabels
+): string[] {
+  return countsLines(
+    [point.n_users, labels.users],
+    [point.n_activities, labels.activities]
+  )
+}
+
+function proposalTooltipLines(point: DataEntry): string[] {
+  return countsLines(
+    [point.n_proposals, 'proposals'],
+    [point.n_authors, 'authors']
+  )
+}
+
+function ratificationTooltipLines(
+  point: DataEntry,
+  scope: GovernanceRatificationApproverScope
+): string[] {
+  if (scope === 'all_approvers') {
+    return countsLines(
+      [point.n_approvers, 'approvers'],
+      [point.n_proposals, 'proposals']
+    )
+  }
+  const proposals = countsLines([point.n_proposals, 'proposals'])[0]
+  return [
+    `${point.serving_editors_approved ?? '?'} serving editors approved · ${proposals ?? '? proposals'}`,
+    ...(point.no_approvals && point.no_approvals !== '0'
+      ? [`No approvals: ${point.no_approvals}`]
+      : [])
+  ]
+}
+
+function ratificationEmptyLabel(point: DataEntry): string | null {
+  return point.n_proposals === 0 ? 'No ratification events' : null
+}
+
+const RATIFICATION_OVERVIEW_METRIC_ITEMS: Array<{
+  label: string
+  value: GovernanceRatificationOverviewMetric
+}> = GOVERNANCE_RATIFICATION_OVERVIEW_METRICS.map(({ metric, title }) => ({
+  label: title,
+  value: metric
+}))
+
+const APPROVER_SCOPE_ITEMS: Array<{
+  label: string
+  value: GovernanceRatificationApproverScope
+}> = [
+  { label: 'Core editors only', value: 'core_editors' },
+  { label: 'All approvers', value: 'all_approvers' }
+]
+
+const PR_STATUS_ITEMS: Array<{
+  label: string
+  value: GovernanceRatificationPrStatus
+}> = [
+  { label: 'All', value: 'all' },
+  { label: 'Successful', value: 'successful' },
+  { label: 'Unsuccessful', value: 'unsuccessful' }
+]
+
 const SYSTEMS_STORAGE_KEY = 'governance_selectedSystems'
 const DEFAULT_GOVERNANCE_SYSTEMS = GOVERNANCE_LEDGERS.map((l) => l.ledger)
 
-// Maps pre-defined platform ledger names to their community discussion sources
-const PLATFORM_TO_DISCUSSION_SOURCES: Record<string, string[]> = {
-  bitcoin: ['bitcoin_forum', 'bitcoin_mailing_list'],
-  cardano: ['cardano_forum'],
-  ethereum: ['ethereum_magicians']
+// Every section's control state is "which item of a fixed list is
+// selected" — this keeps that one line instead of a useState<...>()
+// repeated per section with its own (typeof X)[number] annotation.
+function useSelectedItem<T>(items: T[]) {
+  return useState<T>(items[0])
+}
+
+// RadioGroup hands back a plain {label, value: string} item; the list
+// constants above carry a narrower `value` union, so every onChange needs
+// the same cast back to it. Centralised here instead of inlined per RadioGroup.
+function handleRadioSelect<T extends { value: string }>(
+  setSelected: Dispatch<SetStateAction<T>>
+) {
+  return (item: { label: string; value: string }) =>
+    setSelected(item as unknown as T)
+}
+
+function GovernanceMetricsGrid({
+  metrics,
+  data,
+  loading,
+  error,
+  keyPrefix,
+  timeUnit,
+  headerControl,
+  tooltipExtraLines,
+  tooltipEmptyLabel,
+  selectedSystems
+}: {
+  metrics: Metric[]
+  data: DataEntry[]
+  loading: boolean
+  error: Error | null
+  keyPrefix: string
+  timeUnit: 'year' | 'month' | 'day'
+  headerControl?: ReactNode
+  tooltipExtraLines?: (point: DataEntry) => string[]
+  tooltipEmptyLabel?: (point: DataEntry) => string | null
+  selectedSystems?: Set<string>
+}) {
+  return (
+    <>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
+        {!error &&
+          metrics.map((metric) => (
+            <MetricsCard
+              key={`${keyPrefix}-${metric.metric}`}
+              metric={metric}
+              data={data}
+              loading={loading}
+              type="governance"
+              timeUnit={timeUnit}
+              headerControl={headerControl}
+              tooltipExtraLines={tooltipExtraLines}
+              tooltipEmptyLabel={tooltipEmptyLabel}
+              selectedSystems={selectedSystems}
+            />
+          ))}
+      </div>
+      {error && <div className="text-error mt-2">{error.message}</div>}
+    </>
+  )
 }
 
 export function Governance() {
   const [selectedGranularity, setSelectedGranularity] =
     useState<GovernanceGranularity>('yearly')
-  const [selectedGithubRole, setSelectedGithubRole] = useState<
-    (typeof GITHUB_ROLE_ITEMS)[number]
-  >(GITHUB_ROLE_ITEMS[0])
-  const [selectedCommunityRole, setSelectedCommunityRole] = useState<
-    (typeof COMMUNITY_ROLE_ITEMS)[number]
-  >(COMMUNITY_ROLE_ITEMS[0])
+  const [selectedGithubRole, setSelectedGithubRole] =
+    useSelectedItem(GITHUB_ROLE_ITEMS)
+  const [selectedCommunityRole, setSelectedCommunityRole] =
+    useSelectedItem(COMMUNITY_ROLE_ITEMS)
+  const [
+    selectedRatificationOverviewMetric,
+    setSelectedRatificationOverviewMetric
+  ] = useSelectedItem(RATIFICATION_OVERVIEW_METRIC_ITEMS)
+  const [selectedApproverScope, setSelectedApproverScope] =
+    useSelectedItem(APPROVER_SCOPE_ITEMS)
+
+  const { selectedSystems, handleSelectionChange } =
+    usePersistedSystemSelection(SYSTEMS_STORAGE_KEY, DEFAULT_GOVERNANCE_SYSTEMS)
+
+  const [selectedPrStatus, setSelectedPrStatus] =
+    useSelectedItem(PR_STATUS_ITEMS)
 
   const { data, loading, error } = useGovernanceCsv(selectedGranularity)
   const {
@@ -85,6 +272,21 @@ export function Governance() {
     loading: communityDiscussionLoading,
     error: communityDiscussionError
   } = useGovernanceCommunityDiscussionMetricsCsv(selectedCommunityRole.value)
+  const {
+    data: ratificationOverviewData,
+    loading: ratificationOverviewLoading,
+    error: ratificationOverviewError
+  } = useGovernanceRatificationOverviewMetricsCsv(
+    selectedRatificationOverviewMetric.value
+  )
+  const {
+    data: ratificationDecentralisationData,
+    loading: ratificationDecentralisationLoading,
+    error: ratificationDecentralisationError
+  } = useGovernanceRatificationDecentralisationMetricsCsv(
+    selectedApproverScope.value,
+    selectedPrStatus.value
+  )
 
   const governanceSystems = useMemo((): string[] => {
     const orderedSystems = getOrderedSystemsForLayer(
@@ -97,50 +299,16 @@ export function Governance() {
       : DEFAULT_GOVERNANCE_SYSTEMS
   }, [data])
 
-  const { selectedSystems, handleSelectionChange, handleSystemToggle } =
-    usePersistedSystemSelection(SYSTEMS_STORAGE_KEY, DEFAULT_GOVERNANCE_SYSTEMS)
-
-  const filteredData = useMemo(
-    () =>
-      data.filter(
-        (entry) => !entry.ledger || selectedSystems.has(entry.ledger)
-      ),
-    [data, selectedSystems]
-  )
-
-  const filteredProposalData = useMemo(
-    () =>
-      proposalData.filter(
-        (entry) => !entry.ledger || selectedSystems.has(entry.ledger)
-      ),
-    [proposalData, selectedSystems]
-  )
-
-  const filteredGithubData = useMemo(
-    () =>
-      githubData.filter(
-        (entry) => !entry.ledger || selectedSystems.has(entry.ledger)
-      ),
-    [githubData, selectedSystems]
-  )
-
+  // Translates selectedSystems into discussion-source values (e.g. "bitcoin_forum").
   const allowedDiscussionSources = useMemo(() => {
     const sources = new Set<string>()
     for (const platform of selectedSystems) {
-      for (const source of PLATFORM_TO_DISCUSSION_SOURCES[platform] ?? []) {
+      for (const source of getDiscussionSourcesForLedger(platform)) {
         sources.add(source)
       }
     }
     return sources
   }, [selectedSystems])
-
-  const filteredCommunityDiscussionData = useMemo(
-    () =>
-      communityDiscussionData.filter(
-        (entry) => !entry.ledger || allowedDiscussionSources.has(entry.ledger)
-      ),
-    [communityDiscussionData, allowedDiscussionSources]
-  )
 
   return (
     <div className="flex flex-col gap-6">
@@ -148,8 +316,10 @@ export function Governance() {
         title="Governance Layer"
         description={
           <>
-            These graphs represent the governance decentralisation. The results
-            are based only on data we have collected about Bitcoin, Cardano and
+            These graphs represent the off-chain governance decentralisation. It
+            models governance as a five-stage lifecycle: Deliberation, Proposal,
+            Ratification, Implementation, and Adoption. The results are
+            currently based on data collected for Bitcoin, Cardano, and
             Ethereum.
           </>
         }
@@ -170,15 +340,15 @@ export function Governance() {
         title={'Community Discussion Decentralisation'}
         description={
           <>
-            These graphs display four decentralisation metrics (Gini
-            coefficient, Nakamoto coefficient, normalised Shannon entropy, and
-            HHI) computed annually over the distribution of community discussion
+            These charts display four decentralisation metrics (Gini
+            coefficient, Nakamoto coefficient, Shannon entropy, and HHI)
+            computed annually over the distribution of community discussion
             activity for each blockchain, corresponding to the Community
-            Deliberation phase, which runs concurrently with Stages 1–3 of the
+            Deliberation phase, which runs concurrently with Stages 1-3 of the
             governance lifecycle. Activity refers to the number of posts or
             replies contributed by each participant. Users can toggle between
-            participant roles (poster, replier, or participant, where
-            participant includes both posters and repliers).
+            participant roles (poster, commenter, or participant, where
+            participant includes both posters and commenters).
           </>
         }
         layout="default"
@@ -188,43 +358,35 @@ export function Governance() {
             label="Discussion source role"
             items={COMMUNITY_ROLE_ITEMS}
             selectedItem={selectedCommunityRole}
-            twoColumnDesktop={true}
-            onChange={(item) =>
-              setSelectedCommunityRole(
-                item as (typeof COMMUNITY_ROLE_ITEMS)[number]
-              )
-            }
+            onChange={handleRadioSelect(setSelectedCommunityRole)}
           />
         }
       />
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
-        {!communityDiscussionError &&
-          GOVERNANCE_COMMUNITY_DISCUSSION_METRICS.map((metric) => (
-            <MetricsCard
-              key={`community-${metric.metric}`}
-              metric={metric}
-              data={filteredCommunityDiscussionData}
-              loading={communityDiscussionLoading}
-              type="governance"
-              timeUnit="month"
-            />
-          ))}
-      </div>
-      {communityDiscussionError && (
-        <div className="text-error mt-2">
-          {communityDiscussionError.message}
-        </div>
-      )}
+      <GovernanceMetricsGrid
+        metrics={GOVERNANCE_COMMUNITY_DISCUSSION_METRICS}
+        data={communityDiscussionData}
+        loading={communityDiscussionLoading}
+        error={communityDiscussionError}
+        keyPrefix="community"
+        timeUnit="year"
+        selectedSystems={allowedDiscussionSources}
+        tooltipExtraLines={(point) =>
+          userActivityTooltipLines(
+            point,
+            COMMUNITY_ROLE_ACTIVITY_LABELS[selectedCommunityRole.value]
+          )
+        }
+      />
       {/* Ends - Community Discussion Decentralisation Merics*/}
       {/* Start - GitHub Decentralisation Merics*/}
       <MetricsTopCard
         title={'GitHub Activity Decentralisation'}
         description={
           <>
-            These graphs display four decentralisation metrics (Gini
-            coefficient, Nakamoto coefficient, normalised Shannon entropy, and
-            HHI) computed annually over the distribution of GitHub activity on
-            the improvement proposal repositories, corresponding to Stage 1:
+            These charts display four decentralisation metrics (Gini
+            coefficient, Nakamoto coefficient, Shannon entropy, and HHI)
+            computed annually over the distribution of GitHub activity on the
+            improvement proposal repositories, corresponding to Stage 1:
             Ideation (Formal Review) of the governance lifecycle. Activity
             refers to the number of pull requests, reviews, or comments
             contributed by each participant. Users can toggle between
@@ -239,31 +401,25 @@ export function Governance() {
             label="GitHub role"
             items={GITHUB_ROLE_ITEMS}
             selectedItem={selectedGithubRole}
-            twoColumnDesktop={true}
-            onChange={(item) =>
-              setSelectedGithubRole(item as (typeof GITHUB_ROLE_ITEMS)[number])
-            }
+            onChange={handleRadioSelect(setSelectedGithubRole)}
           />
         }
       />
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
-        {!githubError &&
-          GOVERNANCE_GITHUB_METRICS.map((metric) => (
-            <MetricsCard
-              key={`github-${metric.metric}`}
-              metric={metric}
-              data={filteredGithubData}
-              loading={githubLoading}
-              type="governance"
-              timeUnit="month"
-              selectedSystems={selectedSystems}
-              onSystemToggle={handleSystemToggle}
-            />
-          ))}
-      </div>
-      {githubError && (
-        <div className="text-error mt-2">{githubError.message}</div>
-      )}
+      <GovernanceMetricsGrid
+        metrics={GOVERNANCE_GITHUB_METRICS}
+        data={githubData}
+        loading={githubLoading}
+        error={githubError}
+        keyPrefix="github"
+        timeUnit="year"
+        selectedSystems={selectedSystems}
+        tooltipExtraLines={(point) =>
+          userActivityTooltipLines(
+            point,
+            GITHUB_ROLE_ACTIVITY_LABELS[selectedGithubRole.value]
+          )
+        }
+      />
       {/* Ends - GitHub Decentralisation Merics */
       /* Start - Proposal
       Decentralisation Merics*/}
@@ -271,9 +427,9 @@ export function Governance() {
         title={'Proposal Authorship Decentralisation'}
         description={
           <>
-            These graphs display four decentralisation metrics (Gini
-            coefficient, Nakamoto coefficient, normalised Shannon entropy, and
-            HHI) computed annually over the distribution of weighted proposal
+            These charts display four decentralisation metrics (Gini
+            coefficient, Nakamoto coefficient, Shannon entropy, and HHI)
+            computed annually over the distribution of weighted proposal
             authorship. A higher Nakamoto coefficient and Shannon entropy
             indicate a more distributed author base, while a higher Gini
             coefficient and HHI indicate greater concentration. Users can toggle
@@ -283,81 +439,52 @@ export function Governance() {
         layout="default"
         imageSrc={ORG_DISTRIBUTOR}
       />
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
-        {!proposalError &&
-          GOVERNANCE_PROPOSAL_METRICS.map((metric) => (
-            <MetricsCard
-              key={metric.metric}
-              metric={metric}
-              data={filteredProposalData}
-              loading={proposalLoading}
-              type="governance"
-              timeUnit="month"
-              selectedSystems={selectedSystems}
-              onSystemToggle={handleSystemToggle}
-            />
-          ))}
-      </div>
-      {proposalError && (
-        <div className="text-error mt-2">{proposalError.message}</div>
-      )}
+      <GovernanceMetricsGrid
+        metrics={GOVERNANCE_PROPOSAL_METRICS}
+        data={proposalData}
+        loading={proposalLoading}
+        error={proposalError}
+        keyPrefix="proposal"
+        timeUnit="year"
+        selectedSystems={selectedSystems}
+        tooltipExtraLines={proposalTooltipLines}
+      />
       {/* Ends - Proposal Decentralisation Merics*/}
       {/* Start - Contributor Activity Concentration */}
-      {/*}
-      <MetricsTopCard
-        title={'Top 3 Contributor Activity Concentration'}
-        description={
-          <>
-            These graphs track the combined weighted contribution of the top 3
-            most prolific authors as a share of total proposal authorship in
-            each time period. A higher value indicates that proposal authorship
-            is concentrated among fewer contributors. Users can toggle between
-            yearly and half-yearly granularity.
-          </>
+
+      <GovernanceMetricsGrid
+        metrics={GOVERNANCE_METRICS}
+        data={data}
+        loading={loading}
+        error={error}
+        keyPrefix="concentration"
+        timeUnit={selectedGranularity === 'yearly' ? 'year' : 'month'}
+        selectedSystems={selectedSystems}
+        headerControl={
+          <BinaryToggle
+            labelA="Yearly"
+            labelB="Half-yearly"
+            value={selectedGranularity}
+            valueA="yearly"
+            valueB="half_yearly"
+            onChange={setSelectedGranularity}
+            ariaLabel="Toggle granularity"
+          />
         }
-        layout="default"
-        imageSrc={ORG_DISTRIBUTOR}
-      /> */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
-        {!error &&
-          GOVERNANCE_METRICS.map((metric) => (
-            <MetricsCard
-              key={metric.metric}
-              metric={metric}
-              data={filteredData}
-              loading={loading}
-              type="governance"
-              timeUnit="month"
-              selectedSystems={selectedSystems}
-              onSystemToggle={handleSystemToggle}
-              headerControl={
-                <BinaryToggle
-                  labelA="Yearly"
-                  labelB="Half-yearly"
-                  value={selectedGranularity}
-                  valueA="yearly"
-                  valueB="half_yearly"
-                  onChange={setSelectedGranularity}
-                  ariaLabel="Toggle granularity"
-                />
-              }
-            />
-          ))}
-      </div>
-      {error && <div className="text-error mt-2">{error.message}</div>}
+      />
       {/* Ends - Contributor Activity Concentration */}
       {/* Start - Authorship Distribution */}
       <MetricsTopCard
         title={'Authorship Distribution'}
         description={
           <>
-            These graphs show the weighted contribution of improvement proposal
+            These charts show the weighted contribution of improvement proposal
             authors for each blockchain, corresponding to Stage 2 (Proposal) of
             the governance lifecycle. Each slice represents an author's share of
             total weighted proposals, where one proposal with n co-authors
             contributes 1/n to each author's total. The most prolific authors
             are shown individually, with all remaining authors grouped as
-            "Others. "
+            "Others".
           </>
         }
         layout="default"
@@ -378,6 +505,95 @@ export function Governance() {
         ))}
       </div>
       {/* Ends - Authorship Distribution */}
+      {/* Start - Ratification Overview Metrics */}
+      <MetricsTopCard
+        title={'Ratification Overview Metrics'}
+        description={
+          <>
+            This chart displays raw activity volume on the editorial (GitHub)
+            track underlying Stage 3 (Ratification) for Ethereum, Bitcoin, and
+            Cardano, counted per year: ratification PRs merged, editor
+            approvals, and the number of core editors. A ratification PR is any
+            merged PR that makes a status transition for a proposal. Users can
+            toggle between metrics.
+          </>
+        }
+        layout="default"
+        imageSrc={ORG_DISTRIBUTOR}
+        control={
+          <RadioGroup
+            label="Metric"
+            items={RATIFICATION_OVERVIEW_METRIC_ITEMS}
+            selectedItem={selectedRatificationOverviewMetric}
+            onChange={handleRadioSelect(setSelectedRatificationOverviewMetric)}
+          />
+        }
+      />
+      <GovernanceMetricsGrid
+        metrics={GOVERNANCE_RATIFICATION_OVERVIEW_METRICS.filter(
+          (metric) => metric.metric === selectedRatificationOverviewMetric.value
+        )}
+        data={ratificationOverviewData}
+        loading={ratificationOverviewLoading}
+        error={ratificationOverviewError}
+        keyPrefix="ratification-overview"
+        timeUnit="year"
+        selectedSystems={selectedSystems}
+      />
+      {/* Ends - Ratification Overview Metrics */}
+      {/* Start - Ratification Approver Concentration */}
+      <MetricsTopCard
+        title={'Ratification Approver Concentration'}
+        description={
+          <>
+            These charts display four decentralisation metrics (Gini
+            coefficient, CR1, Shannon entropy, and HHI) computed annually over
+            approvals on ratification PRs for Ethereum, Bitcoin and Cardano —
+            Stage 3 (Ratification). Activity refers to the number of proposals
+            each approver approved in the year. A ratification PR is any merged
+            PR that changes a proposal's Status field, either successfully (a
+            transition to Final, or to Active for Cardano) or unsuccessfully (a
+            transition to Withdrawn for Ethereum, to Rejected or Withdrawn for
+            Bitcoin, or to Inactive for Cardano). Core editors are the editors
+            on each chain's official list (BIP-2/BIP-3, EIP-1, CIP-0001), who
+            hold merge rights and make status changes take effect. Users can
+            toggle approver scope (core editors only, or all approvers) and the
+            status outcome (all, successful, or unsuccessful).
+          </>
+        }
+        layout="default"
+        imageSrc={ORG_DISTRIBUTOR}
+        control={
+          <>
+            <RadioGroup
+              label="Approver scope"
+              items={APPROVER_SCOPE_ITEMS}
+              selectedItem={selectedApproverScope}
+              onChange={handleRadioSelect(setSelectedApproverScope)}
+            />
+            <RadioGroup
+              label="PR STATUS TRANSITION TO"
+              items={PR_STATUS_ITEMS}
+              selectedItem={selectedPrStatus}
+              onChange={handleRadioSelect(setSelectedPrStatus)}
+            />
+          </>
+        }
+      />
+      <GovernanceMetricsGrid
+        metrics={GOVERNANCE_RATIFICATION_METRICS}
+        data={ratificationDecentralisationData}
+        loading={ratificationDecentralisationLoading}
+        error={ratificationDecentralisationError}
+        keyPrefix="ratification-decentralisation"
+        timeUnit="year"
+        selectedSystems={selectedSystems}
+        tooltipExtraLines={(point) =>
+          ratificationTooltipLines(point, selectedApproverScope.value)
+        }
+        tooltipEmptyLabel={ratificationEmptyLabel}
+      />
+      {/* Ends - Ratification Approver Concentration */}
     </div>
   )
 }

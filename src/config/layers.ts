@@ -50,6 +50,16 @@ export type LayerKey =
   | 'clientApi'
   | 'governance'
 
+// Line-chart behaviour for the layer's charts.
+export type LayerChartConfig = {
+  // Join the line across empty periods instead of leaving a gap.
+  spanGaps: boolean
+  // HTML tooltip (chartHtmlTooltip) instead of Chart.js's canvas one.
+  htmlTooltip: boolean
+  // X-axis ticks on the data dates, so every point sits on a gridline.
+  ticksOnData: boolean
+}
+
 export type LayerConfig = {
   enabled: boolean
   label: string
@@ -60,6 +70,7 @@ export type LayerConfig = {
   cardImage: string
   github: string
   content: ComponentType<Record<string, unknown>>
+  chart: LayerChartConfig
 }
 
 export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
@@ -73,7 +84,8 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     cardImage: CONSENSUS_CARD,
     github:
       'https://github.com/Blockchain-Technology-Lab/consensus-decentralization',
-    content: ConsensusContent
+    content: ConsensusContent,
+    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false }
   },
   tokenomics: {
     enabled: true,
@@ -85,7 +97,8 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     cardImage: TOKENOMICS_CARD,
     github:
       'https://github.com/Blockchain-Technology-Lab/tokenomics-decentralization',
-    content: TokenomicsContent
+    content: TokenomicsContent,
+    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false }
   },
   software: {
     enabled: true,
@@ -97,7 +110,8 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     cardImage: SOFTWARE_CARD,
     github:
       'https://github.com/Blockchain-Technology-Lab/software-decentralization',
-    content: SoftwareContent
+    content: SoftwareContent,
+    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false }
   },
   network: {
     enabled: true,
@@ -109,7 +123,8 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     cardImage: NETWORK_CARD,
     github:
       'https://github.com/Blockchain-Technology-Lab/network-decentralization',
-    content: NetworkContent
+    content: NetworkContent,
+    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false }
   },
   geography: {
     enabled: true,
@@ -121,7 +136,8 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     cardImage: GEOGRAPHY_CARD,
     github:
       'https://github.com/Blockchain-Technology-Lab/network-decentralization/tree/main/bitcoin',
-    content: GeographyContent
+    content: GeographyContent,
+    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false }
   },
   clientApi: {
     enabled: true,
@@ -132,10 +148,11 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     desc: 'This layer describes the decentralisation of RPC traffic across client API providers over time.',
     cardImage: CLIENT_API_CARD,
     github: 'https://github.com/Blockchain-Technology-Lab',
-    content: ClientApiContent
+    content: ClientApiContent,
+    chart: { spanGaps: true, htmlTooltip: false, ticksOnData: false }
   },
   governance: {
-    enabled: false,
+    enabled: true,
     label: 'Governance',
     path: governanceTo,
     methodologyPath: `${methodologyTo}/governance`,
@@ -144,7 +161,8 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
     cardImage: GOVERNANCE_CARD,
     github:
       'https://github.com/Blockchain-Technology-Lab/governance-decentralization',
-    content: GovernanceContent
+    content: GovernanceContent,
+    chart: { spanGaps: true, htmlTooltip: true, ticksOnData: true }
   }
 }
 

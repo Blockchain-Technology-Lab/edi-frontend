@@ -119,5 +119,16 @@
       "Added doughnut charts with the client distributions of 7 systems"
     ],
     "icon": "GitHub"
+  },
+  {
+    "date": "2026-12-02",
+    "title": "Governance layer released",
+    "description": [
+      "Initial release of the governance layer, for Bitcoin, Cardano and Ethereum.",
+      "Graphs added for 6 metrics: Gini coefficient, Nakamoto coefficient, Shannon entropy, Herfindahl-Hirschman index (HHI), 1-concentration ratio, 3-concentration ratio.",
+      "Graphs added for ratification activity: ratification PRs merged, editor approvals, core editors.",
+      "Doughnut charts added for the authorship distributions of the 3 projects."
+    ],
+    "icon": "Gavel"
   }
 ]
