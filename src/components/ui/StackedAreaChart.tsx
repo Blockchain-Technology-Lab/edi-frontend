@@ -206,7 +206,7 @@ export function StackedAreaChart({
 
   if (loading) {
     return (
-      <div className="card border border-base-300 shadow-sm overflow-hidden bg-base-100">
+      <div className="card border border-base-300 shadow-sm overflow-hidden bg-base-100 h-full">
         {header}
         <div className="p-4" aria-busy="true" aria-label="Loading chart">
           <div className="aspect-video w-full bg-base-200 animate-pulse rounded-lg" />
@@ -217,7 +217,7 @@ export function StackedAreaChart({
 
   if (dates.length === 0 || series.length === 0) {
     return (
-      <div className="card border border-base-300 shadow-sm overflow-hidden bg-base-100">
+      <div className="card border border-base-300 shadow-sm overflow-hidden bg-base-100 h-full">
         {header}
         <div className="p-4 flex items-center justify-center h-40 text-sm text-base-content/40">
           No data available
@@ -227,10 +227,13 @@ export function StackedAreaChart({
   }
 
   return (
-    <div className="card border border-base-300 shadow-sm overflow-hidden bg-base-100">
+    <div className="card border border-base-300 shadow-sm overflow-hidden bg-base-100 h-full">
       {header}
-      <div className="p-4 space-y-3">
-        <div className={isWide ? 'aspect-[16/8]' : 'aspect-[4/3]'}>
+      <div className="p-4 flex flex-1 flex-col gap-3">
+        {/* Aspect ratio sets the minimum height; flex-1 grows the plot to match a taller neighbour. */}
+        <div
+          className={`relative flex-1 ${isWide ? 'aspect-[16/8]' : 'aspect-[4/3]'}`}
+        >
           <Line
             key={`stacked-${resolvedTheme}`}
             data={chartData}

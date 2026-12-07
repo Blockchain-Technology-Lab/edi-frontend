@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import {
   ConcentrationMetricsPanel,
-  ConcentrationMetricsTable,
   LayerTopCard,
   StackedAreaChart
 } from '@/components'
@@ -26,13 +25,9 @@ export function ClientApi() {
   const series = useMemo(() => (data ? toTrafficShareSeries(data) : []), [data])
   const colourOf = useMemo(() => providerColourLookup(series), [series])
 
-  // Date shown in the metrics panel, picked from the table; null = latest.
-  const [selectedTime, setSelectedTime] = useState<number | null>(null)
+  // The metrics panel shows the latest date.
   const metricsRows = useMemo(() => metricsData ?? [], [metricsData])
-  const selectedIndex = useMemo(() => {
-    const i = metricsRows.findIndex((m) => m.date.getTime() === selectedTime)
-    return i === -1 ? metricsRows.length - 1 : i
-  }, [metricsRows, selectedTime])
+  const selectedIndex = metricsRows.length - 1
   const selectedDate = metricsRows[selectedIndex]?.date
 
   const rankedProviders = useMemo(
@@ -57,46 +52,41 @@ export function ClientApi() {
         githubUrl={LAYER_CONFIG.clientApi.github}
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
-        {error ? (
-          <div className="text-error mt-2">{error.message}</div>
-        ) : (
-          <StackedAreaChart
-            title="Estimated RPC Provider Traffic Share"
-            description={CLIENT_API_TRAFFIC_SHARE_DESCRIPTION}
-            dates={data?.dates ?? []}
-            series={series}
-            loading={loading}
-            yAxisLabel="Estimated traffic share (%)"
-          />
-        )}
-      </div>
-
-      {metricsError ? (
-        <div className="text-error mt-2">{metricsError.message}</div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
-          <ConcentrationMetricsTable
-            title="Concentration Metrics by Date"
-            rows={metricsRows}
-            selectedIndex={selectedIndex}
-            onSelect={(i) => setSelectedTime(metricsRows[i].date.getTime())}
-            loading={metricsLoading}
-            csvHref={CLIENT_API_METRICS_CSV}
-          />
-          <ConcentrationMetricsPanel
-            title="Concentration Metrics"
-            description="How concentrated RPC traffic is across client API providers on the selected Tranco list date."
-            rows={metricsRows}
-            selectedIndex={selectedIndex}
-            onSelectLatest={() => setSelectedTime(null)}
-            rankedProviders={rankedProviders}
-            colourOf={colourOf}
-            loading={metricsLoading}
-            csvHref={CLIENT_API_METRICS_CSV}
-          />
+      {/* One column on small screens; from lg the chart takes 2/3 of the row and the
+          metrics 1/3. min-w-0 lets the charts shrink. */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 w-full">
+        <div className="min-w-0 lg:col-span-2">
+          {error ? (
+            <div className="text-error mt-2">{error.message}</div>
+          ) : (
+            <StackedAreaChart
+              title="Estimated RPC Provider Traffic Share"
+              description={CLIENT_API_TRAFFIC_SHARE_DESCRIPTION}
+              dates={data?.dates ?? []}
+              series={series}
+              loading={loading}
+              yAxisLabel="Estimated traffic share (%)"
+            />
+          )}
         </div>
-      )}
+        <div className="min-w-0">
+          {metricsError ? (
+            <div className="text-error mt-2">{metricsError.message}</div>
+          ) : (
+            <ConcentrationMetricsPanel
+              title="Concentration Metrics"
+              description="How concentrated RPC traffic is across client API providers on the latest Tranco list date."
+              rows={metricsRows}
+              selectedIndex={selectedIndex}
+              onSelectLatest={() => {}}
+              rankedProviders={rankedProviders}
+              colourOf={colourOf}
+              loading={metricsLoading}
+              csvHref={CLIENT_API_METRICS_CSV}
+            />
+          )}
+        </div>
+      </div>
     </div>
   )
 }

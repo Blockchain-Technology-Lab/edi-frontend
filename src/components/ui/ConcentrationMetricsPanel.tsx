@@ -299,13 +299,20 @@ export function ConcentrationMetricsPanel({
       <div className="card border border-base-300 shadow-sm overflow-hidden bg-base-100 h-full">
         {header}
         <div
-          className="p-4 space-y-3"
+          className="@container p-4 space-y-3"
           aria-busy={loading}
           aria-label="Loading metrics"
         >
           {loading ? (
             <>
-              <div className="h-28 bg-base-200 animate-pulse rounded-lg" />
+              <div className="grid grid-cols-2 @lg:grid-cols-4 gap-3">
+                {Array.from({ length: 4 }, (_, i) => (
+                  <div
+                    key={i}
+                    className="h-28 bg-base-200 animate-pulse rounded-lg"
+                  />
+                ))}
+              </div>
               <div className="h-40 bg-base-200 animate-pulse rounded-lg" />
             </>
           ) : (
@@ -325,8 +332,9 @@ export function ConcentrationMetricsPanel({
   return (
     <div className="card border border-base-300 shadow-sm overflow-hidden bg-base-100 h-full">
       {header}
-      <div className="p-4 flex flex-col gap-5 flex-1">
-        <div className="grid grid-cols-2 gap-3">
+      <div className="@container p-4 flex flex-col gap-5 flex-1">
+        {/* Four across when the panel is wide enough, 2×2 when it is narrow (e.g. phones). */}
+        <div className="grid grid-cols-2 @lg:grid-cols-4 gap-3">
           <HeadlineStat
             label="Nakamoto coefficient"
             info="The smallest number of providers that together handle more than 50% of RPC traffic. Higher is more decentralised."
@@ -383,6 +391,48 @@ export function ConcentrationMetricsPanel({
               />
             </div>
           </HeadlineStat>
+          <HeadlineStat
+            label="Entropy"
+            info="Shannon entropy of the traffic shares: how evenly RPC traffic is spread across providers. Higher is more decentralised."
+            value={metrics.entropy}
+            formatValue={(v) => v.toFixed(2)}
+            delta={
+              <Delta
+                current={metrics.entropy}
+                previous={previous?.entropy}
+                previousDate={previous?.date}
+                higherIsWorse={false}
+                formatDelta={(d) => d.toFixed(2)}
+              />
+            }
+            trend={
+              <Sparkline
+                values={rows.map((r) => r.entropy)}
+                selectedIndex={selectedIndex}
+              />
+            }
+          />
+          <HeadlineStat
+            label="Providers"
+            info="The number of client API providers with a share of RPC traffic on this date."
+            value={metrics.totalEntities}
+            formatValue={(v) => String(Math.round(v))}
+            delta={
+              <Delta
+                current={metrics.totalEntities}
+                previous={previous?.totalEntities}
+                previousDate={previous?.date}
+                higherIsWorse={false}
+                formatDelta={(d) => String(d)}
+              />
+            }
+            trend={
+              <Sparkline
+                values={rows.map((r) => r.totalEntities)}
+                selectedIndex={selectedIndex}
+              />
+            }
+          />
         </div>
 
         <div className="flex flex-col gap-2.5">
@@ -463,27 +513,8 @@ export function ConcentrationMetricsPanel({
           )}
         </div>
 
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-base-300 pt-3">
-          <div className="flex gap-5 text-xs text-base-content/60">
-            <span>
-              Entropy{' '}
-              <RawValue raw={metrics.entropy}>
-                <span
-                  tabIndex={0}
-                  className="cursor-help font-semibold tabular-nums text-base-content"
-                >
-                  {metrics.entropy.toFixed(2)}
-                </span>
-              </RawValue>
-            </span>
-            <span>
-              Providers{' '}
-              <span className="font-semibold tabular-nums text-base-content">
-                {metrics.totalEntities}
-              </span>
-            </span>
-          </div>
-          {csvHref && (
+        {csvHref && (
+          <div className="mt-auto flex justify-end border-t border-base-300 pt-3">
             <a
               href={csvHref}
               download
@@ -493,8 +524,8 @@ export function ConcentrationMetricsPanel({
               <FontAwesomeIcon icon={faDownload} className="w-3 h-3" />
               <span>Export CSV</span>
             </a>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   )
