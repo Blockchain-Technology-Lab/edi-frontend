@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Tooltip, type Metric } from '@/components'
 import { LAYER_CONFIG } from '@/config/layers'
 import { useElementWidth } from '@/hooks/useElementWidth'
@@ -9,6 +9,7 @@ import {
   getLedgerColor,
   getLedgerDisplayName,
   getPanelMetrics,
+  getPeriods,
   getPeriodSeries,
   getShortMetricTitle,
   type LayerType,
@@ -21,6 +22,7 @@ import { MetricDelta } from './MetricDelta'
 import { MetricBandBadge } from './MetricBandBadge'
 import { MetricValue } from './MetricValue'
 import { Sparkline } from './Sparkline'
+import { PeriodStepper } from './PeriodStepper'
 
 export type MetricScorecardRow = {
   id: string
@@ -56,15 +58,16 @@ export interface MetricScorecardProps {
   rowHeader?: string
 }
 
-// Narrowest a card of rows can be before its cells overflow, and the gap
-// between cards and around them (px; matches gap-2 p-2).
-const GROUP_MIN_WIDTH = 592
+// Narrowest a card of rows can be before its cells overflow (the name
+// column plus one per metric), and the gap between cards and around them
+// (px; matches gap-2 p-2).
+const groupMinWidth = (metricCount: number) => 220 + 124 * metricCount
 const GROUP_GAP = 8
 
 // As many cards as fit side by side in `width`, at most `max`:
-// n cards need n * GROUP_MIN_WIDTH + (n + 1) * GROUP_GAP.
-function groupCount(width: number, max: number) {
-  const fit = Math.floor((width - GROUP_GAP) / (GROUP_MIN_WIDTH + GROUP_GAP))
+// n cards need n * minWidth + (n + 1) * GROUP_GAP.
+function groupCount(width: number, max: number, minWidth: number) {
+  const fit = Math.floor((width - GROUP_GAP) / (minWidth + GROUP_GAP))
   return Math.max(1, Math.min(fit, max))
 }
 
@@ -77,20 +80,25 @@ function chunk<T>(items: T[], count: number): T[][] {
 }
 
 function defaultInfo(compareTo: PanelCompare) {
-  return `The latest value of each metric per system, with the change since ${describeComparison(compareTo)} (green = less concentrated, red = more concentrated). The date under a system is its latest period and what it's compared with; a date next to a value means that series ends earlier.`
+  return `The latest value of each metric per system, with the change since ${describeComparison(compareTo)} (green = less concentrated, red = more concentrated). Use the arrows or the period menu to see an earlier period. The date under a system is its period and what it's compared with; a date next to a value means that series ends earlier.`
 }
 
-// A metric's latest value with data, and what it's compared against.
+// A metric's value in the picked period (null = its latest with data), and
+// what it's compared against.
 function latestStat(
   data: DataEntry[],
   ledger: string,
   metric: string,
   unit: PanelPeriod,
-  compareTo: PanelCompare
+  compareTo: PanelCompare,
+  picked: number | null
 ) {
   const series = getPeriodSeries(data, ledger, metric, unit)
   let index = series.length - 1
-  while (index >= 0 && series[index].value === null) index--
+  if (picked !== null) {
+    index = series.findIndex((p) => p.period === picked)
+    if (index >= 0 && series[index].value === null) index = -1
+  } else while (index >= 0 && series[index].value === null) index--
   const latest = index >= 0 ? series[index] : undefined
   const comparison = latest && getComparison(series, index, compareTo, unit)
   return { series, latest, comparison }
@@ -103,10 +111,11 @@ function rowContext(
   ledger: string,
   metrics: Metric[],
   unit: PanelPeriod,
-  compareTo: PanelCompare
+  compareTo: PanelCompare,
+  picked: number | null
 ) {
   const stats = metrics.map((m) =>
-    latestStat(data, ledger, m.metric, unit, compareTo)
+    latestStat(data, ledger, m.metric, unit, compareTo, picked)
   )
   const newest = stats.reduce<(typeof stats)[number] | undefined>(
     (best, s) =>
@@ -132,7 +141,8 @@ function compactWidths(
   ledgers: string[],
   metric: Metric,
   unit: PanelPeriod,
-  compareTo: PanelCompare
+  compareTo: PanelCompare,
+  picked: number | null
 ): CompactWidths {
   let value = 1
   let delta = 2 // "±0" / "—"
@@ -142,7 +152,8 @@ function compactWidths(
       ledger,
       metric.metric,
       unit,
-      compareTo
+      compareTo,
+      picked
     )
     if (latest?.value == null) return
     value = Math.max(
@@ -168,7 +179,8 @@ function CompactStat({
   compareTo,
   context,
   color,
-  widths
+  widths,
+  picked
 }: {
   ledger: string
   metric: Metric
@@ -178,13 +190,15 @@ function CompactStat({
   context?: { period: number; since?: string }
   color: string
   widths: CompactWidths
+  picked: number | null
 }) {
   const { series, latest, comparison } = latestStat(
     data,
     ledger,
     metric.metric,
     unit,
-    compareTo
+    compareTo,
+    picked
   )
   if (latest?.value == null)
     return <span className="text-sm text-base-content/30">—</span>
@@ -239,7 +253,8 @@ function StackedLedger({
   data,
   unit,
   compareTo,
-  context
+  context,
+  picked
 }: {
   ledger: string
   layer: LayerType
@@ -248,10 +263,11 @@ function StackedLedger({
   unit: PanelPeriod
   compareTo: PanelCompare
   context?: ReturnType<typeof rowContext>
+  picked: number | null
 }) {
   const color = getLedgerColor(ledger, layer)
   return (
-    <li className="flex flex-col gap-2 px-3 py-2.5">
+    <li className="@container flex flex-col gap-2 px-3 py-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
         <SystemName system={ledger} layer={layer} />
         {context && (
@@ -261,15 +277,23 @@ function StackedLedger({
           </span>
         )}
       </div>
-      {/* Tiles grow to fill the row, so a wrapped one leaves no gap. */}
-      <div className="flex flex-wrap gap-2">
+      {/* Tiles grow to fill the row, so a wrapped one leaves no gap; four
+          go two by two rather than three and one. */}
+      <div
+        className={
+          metrics.length === 4
+            ? 'grid grid-cols-2 gap-2 @lg:grid-cols-4'
+            : 'flex flex-wrap gap-2'
+        }
+      >
         {metrics.map((m) => {
           const { series, latest, comparison } = latestStat(
             data,
             ledger,
             m.metric,
             unit,
-            compareTo
+            compareTo,
+            picked
           )
           return (
             <div
@@ -427,28 +451,46 @@ export function MetricScorecard({
   const metrics = getPanelMetrics(metricsProp, metricIds)
   const fluidRef = useRef<HTMLDivElement>(null)
   const fluidWidth = useElementWidth(fluidRef)
+  const ledgersOf = (row: MetricScorecardRow) =>
+    systems.flatMap((system) => row.ledgersFor?.(system) ?? [system])
+  // Every period any row has data for, to step through.
+  const periods = useMemo(
+    () =>
+      [
+        ...new Set(
+          rows.flatMap((row) => getPeriods(row.data, ledgersOf(row), unit))
+        )
+      ].sort((a, b) => a - b),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, systems, unit]
+  )
+  // null = Latest: each system shows its own most recent period.
+  const [pickedState, setPicked] = useState<number | null>(null)
+  const picked =
+    pickedState !== null && periods.includes(pickedState) ? pickedState : null
+  const minWidth = groupMinWidth(metrics.length)
   // The layer's panels switch (after the hooks, which must always run).
   if (!LAYER_CONFIG[layer].panels.enabled) return null
 
-  const ledgersOf = (row: MetricScorecardRow) =>
-    systems.flatMap((system) => row.ledgersFor?.(system) ?? [system])
   // One dataset: its systems split across cards. Several: a card each, with
   // the dataset's heading on top.
   const single = rows.length === 1 ? rows[0] : undefined
   const groups = single
     ? chunk(
         ledgersOf(single),
-        groupCount(fluidWidth, ledgersOf(single).length)
+        groupCount(fluidWidth, ledgersOf(single).length, minWidth)
       ).map((ledgers, i) => ({
         key: `${single.id}-${i}`,
         row: single,
         ledgers
       }))
     : rows.map((row) => ({ key: row.id, row, ledgers: ledgersOf(row) }))
-  const columns = single ? groups.length : groupCount(fluidWidth, rows.length)
+  const columns = single
+    ? groups.length
+    : groupCount(fluidWidth, rows.length, minWidth)
   const boxed = groups.length > 1
   // Narrower than a table needs (e.g. phones): stacked blocks instead.
-  const stacked = fluidWidth > 0 && fluidWidth / columns < GROUP_MIN_WIDTH
+  const stacked = fluidWidth > 0 && fluidWidth / columns < minWidth
   // A lone dataset's chips go in the title bar rather than a row of their own.
   const headerFilters =
     single?.filters?.length &&
@@ -464,7 +506,7 @@ export function MetricScorecard({
       row.loading
         ? undefined
         : metrics.map((m) =>
-            compactWidths(row.data, ledgersOf(row), m, unit, compareTo)
+            compactWidths(row.data, ledgersOf(row), m, unit, compareTo, picked)
           )
     ])
   )
@@ -472,7 +514,15 @@ export function MetricScorecard({
   return (
     <div className="card border border-base-300 shadow-sm overflow-hidden bg-base-100 w-full">
       <PanelHeader title={title} info={info}>
-        {headerFilters && <FilterChips filters={headerFilters} />}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          {headerFilters && <FilterChips filters={headerFilters} />}
+          <PeriodStepper
+            periods={periods}
+            picked={picked}
+            onPick={setPicked}
+            unit={unit}
+          />
+        </div>
       </PanelHeader>
       {single && !headerFilters && (single.label || single.filters?.length) && (
         <div className="px-4 py-2 border-b border-base-300 bg-base-200/40">
@@ -515,9 +565,11 @@ export function MetricScorecard({
                               ledger,
                               metrics,
                               unit,
-                              compareTo
+                              compareTo,
+                              picked
                             )
                       }
+                      picked={picked}
                     />
                   ))}
                 </ul>
@@ -540,7 +592,14 @@ export function MetricScorecard({
                     {ledgers.map((ledger) => {
                       const context = row.loading
                         ? undefined
-                        : rowContext(row.data, ledger, metrics, unit, compareTo)
+                        : rowContext(
+                            row.data,
+                            ledger,
+                            metrics,
+                            unit,
+                            compareTo,
+                            picked
+                          )
                       return (
                         <tr
                           key={ledger}
@@ -581,6 +640,7 @@ export function MetricScorecard({
                                   context={context}
                                   color={getLedgerColor(ledger, layer)}
                                   widths={widths[i]}
+                                  picked={picked}
                                 />
                               )}
                             </td>

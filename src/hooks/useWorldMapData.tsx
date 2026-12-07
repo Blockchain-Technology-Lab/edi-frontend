@@ -17,6 +17,8 @@ interface WorldMapDataBreakdown {
 interface UseWorldMapDataReturn {
   mapData: WorldMapData
   mapDataBreakdown?: WorldMapDataBreakdown
+  // Tor nodes per ledger (no country, so left out of the map).
+  torNodes: Record<string, number>
   loading: boolean
   error: Error | null
 }
@@ -26,34 +28,41 @@ const COUNTRY_NAME_MAP: Record<string, string> = {
   'The Netherlands': 'Netherlands',
 }
 
-function parseCountryData(csvText: string): WorldMapData {
+function parseCountryData(csvText: string): { data: WorldMapData; tor: number } {
   const result = Papa.parse<Record<string, string>>(csvText, {
     header: true,
     skipEmptyLines: true,
   })
   const data: WorldMapData = {}
+  let tor = 0
   const headers = result.meta.fields ?? []
-  if (headers.length < 2) return data
+  if (headers.length < 2) return { data, tor }
   // CSV format: first col = country name ("Countries"), second col = date/count value
   const countryCol = headers[0]
   const countCol = headers[1]
   for (const row of result.data) {
     const country = row[countryCol]?.trim()
     const count = parseInt(row[countCol], 10)
-    if (!country || isNaN(count) || country.toLowerCase() === 'tor') continue
+    if (!country || isNaN(count)) continue
+    if (country.toLowerCase() === 'tor') {
+      tor += count
+      continue
+    }
     const normalized = COUNTRY_NAME_MAP[country] ?? country
     data[normalized] = count
   }
-  return data
+  return { data, tor }
 }
 
-async function fetchLedgerMapData(ledgerName: string): Promise<{ ledger: string; data: WorldMapData }> {
+async function fetchLedgerMapData(
+  ledgerName: string
+): Promise<{ ledger: string; data: WorldMapData; tor: number }> {
   const fileName = getGeographyDoughnutCsvFileName(ledgerName)
   const path = `${GEOGRAPHY_CSV}${fileName}`
   const response = await fetch(path)
   if (!response.ok) throw new Error(`Failed to load data for ${ledgerName}`)
   const csvText = await response.text()
-  return { ledger: ledgerName, data: parseCountryData(csvText) }
+  return { ledger: ledgerName, ...parseCountryData(csvText) }
 }
 
 export function useWorldMapData(
@@ -74,8 +83,10 @@ export function useWorldMapData(
 
       const mapData: WorldMapData = {}
       const mapDataBreakdown: WorldMapDataBreakdown = {}
+      const torNodes: Record<string, number> = {}
 
-      for (const { ledger: ledgerName, data: ledgerData } of results) {
+      for (const { ledger: ledgerName, data: ledgerData, tor } of results) {
+        torNodes[ledgerName] = tor
         for (const [country, count] of Object.entries(ledgerData)) {
           mapData[country] = (mapData[country] ?? 0) + count
           if (includeBreakdown) {
@@ -85,13 +96,14 @@ export function useWorldMapData(
         }
       }
 
-      return { mapData, mapDataBreakdown }
+      return { mapData, mapDataBreakdown, torNodes }
     },
   })
 
   return {
     mapData: data?.mapData ?? {},
     mapDataBreakdown: includeBreakdown ? data?.mapDataBreakdown : undefined,
+    torNodes: data?.torNodes ?? {},
     loading,
     error: error as Error | null,
   }

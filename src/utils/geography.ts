@@ -267,3 +267,45 @@ export function rankCountries(
     }
   }
 }
+
+export type PlatformCountries = {
+  ledger: string
+  // Nodes with a known country (Tor nodes have none).
+  located: number
+  tor: number
+  countryCount: number
+  // Largest first; share is of the located nodes.
+  top: { country: string; nodes: number; share: number }[]
+}
+
+// Each platform's largest countries, the most concentrated platform first.
+export function topCountriesByPlatform(
+  breakdown: Record<string, Record<string, number>> = {},
+  torNodes: Record<string, number> = {},
+  limit = 3
+): PlatformCountries[] {
+  const byLedger = new Map<string, { country: string; nodes: number }[]>()
+  Object.entries(breakdown).forEach(([country, ledgers]) =>
+    Object.entries(ledgers).forEach(([ledger, nodes]) => {
+      if (nodes > 0) {
+        if (!byLedger.has(ledger)) byLedger.set(ledger, [])
+        byLedger.get(ledger)!.push({ country, nodes })
+      }
+    })
+  )
+  return [...byLedger]
+    .map(([ledger, countries]) => {
+      const located = countries.reduce((sum, c) => sum + c.nodes, 0)
+      return {
+        ledger,
+        located,
+        tor: torNodes[ledger] ?? 0,
+        countryCount: countries.length,
+        top: countries
+          .sort((a, b) => b.nodes - a.nodes)
+          .slice(0, limit)
+          .map((c) => ({ ...c, share: c.nodes / located }))
+      }
+    })
+    .sort((a, b) => b.top[0].share - a.top[0].share)
+}

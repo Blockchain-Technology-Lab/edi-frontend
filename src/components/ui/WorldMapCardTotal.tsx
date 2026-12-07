@@ -1,10 +1,10 @@
 import { useContext, useMemo } from 'react'
 import { ExportPngButton } from './ExportPngButton'
-import { CountryRanking } from './CountryRanking'
+import { TopCountryPerPlatform } from './TopCountryPerPlatform'
 import { useExportChart, useWorldMapData } from '@/hooks'
 import { useWorldMapChart } from '@/hooks/useWorldMapChart'
 import { ThemeContext } from '@/contexts'
-import { rankCountries } from '@/utils'
+import { rankCountries, topCountriesByPlatform } from '@/utils'
 import { getMapColorScheme } from '@/utils/mapColors'
 import { formatBreakdownTooltip } from '@/utils/mapTooltips'
 
@@ -14,7 +14,7 @@ interface WorldMapCardTotalProps {
 
 /**
  * Standalone world map showing aggregated node distribution across all blockchain platforms,
- * with the top countries beside it (stacked below on narrow cards).
+ * with each platform's top country beside it (stacked below on narrow cards).
  */
 export function WorldMapCardTotal({
   title = 'Global Node Distribution (All Platforms)'
@@ -23,7 +23,7 @@ export function WorldMapCardTotal({
   const exportChart = useExportChart()
   const { theme } = useContext(ThemeContext)
 
-  const { mapData, mapDataBreakdown, loading } = useWorldMapData(
+  const { mapData, mapDataBreakdown, torNodes, loading } = useWorldMapData(
     undefined,
     undefined,
     true // Request breakdown data
@@ -31,6 +31,12 @@ export function WorldMapCardTotal({
   const ranking = useMemo(
     () => rankCountries(mapData, mapDataBreakdown),
     [mapData, mapDataBreakdown]
+  )
+  // The map already shows where nodes cluster overall; beside it, each
+  // platform's own leading country.
+  const platforms = useMemo(
+    () => topCountriesByPlatform(mapDataBreakdown, torNodes),
+    [mapDataBreakdown, torNodes]
   )
 
   const { chartRef, error } = useWorldMapChart({
@@ -67,7 +73,7 @@ export function WorldMapCardTotal({
 
       {/* Map and ranking side by side when the card is wide, else stacked. */}
       <div className="@container">
-        <div className="grid gap-4 p-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-4 p-4 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           {loading ? (
             <div
               className="aspect-[2/1] w-full bg-base-200 animate-pulse rounded-lg"
@@ -83,8 +89,8 @@ export function WorldMapCardTotal({
               <canvas ref={chartRef} className="w-full h-full" />
             </div>
           )}
-          {!loading && ranking.top.length > 0 && (
-            <CountryRanking top={ranking.top} others={ranking.others} />
+          {!loading && platforms.length > 0 && (
+            <TopCountryPerPlatform platforms={platforms} />
           )}
         </div>
       </div>

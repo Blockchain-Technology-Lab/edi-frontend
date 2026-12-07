@@ -3,7 +3,6 @@ import { LAYER_CONFIG } from '@/config/layers'
 import type { LayerType } from '@/utils'
 import type { DataEntry } from '@/utils/types'
 import { MetricScorecard } from './MetricScorecard'
-import { MetricSnapshot } from './MetricSnapshot'
 
 export interface LayerPanelsProps {
   layer: LayerType
@@ -19,8 +18,9 @@ export interface LayerPanelsProps {
   filters?: { label: string; value: string }[]
 }
 
-// The standard panels for a single-dataset layer page: an at-a-glance table
-// and a per-system snapshot. Everything else comes from the layer's config.
+// The standard panel for a single-dataset layer page: an at-a-glance table
+// that can step back through periods. Everything else comes from the
+// layer's config.
 export function LayerPanels({
   layer,
   metrics,
@@ -43,13 +43,6 @@ export function LayerPanels({
         systems={systems.filter((s) => selectedSystems.has(s))}
         metrics={metrics}
         rows={[{ id: layer, data, loading, filters }]}
-      />
-      <MetricSnapshot
-        layer={layer}
-        metrics={metrics}
-        data={data}
-        loading={loading}
-        selectedLedgers={selectedSystems}
       />
     </>
   )

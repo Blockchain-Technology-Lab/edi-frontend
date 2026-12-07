@@ -38,11 +38,13 @@ export const NETWORK_METRICS = [
       'The 1-concentration ratio represents the share of nodes that are owned owns the most nodes.',
     decimals: 2,
     source: 'orgs'
-  },{
+  },
+  {
     metric: 'total_entities',
     title: 'Total Organisations',
     description:
       'The total number of unique entities (organisations) that control nodes in the network.',
+    decimals: 0,
     source: 'orgs'
   }
 ]

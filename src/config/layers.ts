@@ -55,7 +55,7 @@ export type LayerChartConfig = {
   ticksOnData: boolean
 }
 
-// Defaults for the info panels (snapshot, scorecard) on the layer's page.
+// Defaults for the at-a-glance panel on the layer's page.
 export type LayerPanelConfig = {
   // Show the panels on the page (switch on per layer as it's rolled out).
   enabled: boolean
@@ -63,10 +63,8 @@ export type LayerPanelConfig = {
   unit: 'year' | 'month'
   // Change vs the previous period with data, or vs a year earlier.
   compareTo: 'previous' | 'year-ago'
-  // Metric ids the scorecard shows side by side, in this order.
+  // Metric ids the at-a-glance panel shows side by side, in this order.
   scorecardMetrics: string[]
-  // Metric ids in each snapshot card; all of the section's when absent.
-  snapshotMetrics?: string[]
 }
 
 export type LayerConfig = {
@@ -103,8 +101,7 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
       enabled: true,
       unit: 'month',
       compareTo: 'year-ago',
-      scorecardMetrics: ['hhi', 'nakamoto_coefficient', 'gini'],
-      snapshotMetrics: ['hhi', 'nakamoto_coefficient', 'gini', 'entropy=1']
+      scorecardMetrics: ['hhi', 'nakamoto_coefficient', 'gini', 'entropy=1']
     }
   },
   tokenomics: {
@@ -124,8 +121,7 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
       enabled: true,
       unit: 'month',
       compareTo: 'year-ago',
-      scorecardMetrics: ['hhi', 'gini', 'shannon_entropy'],
-      snapshotMetrics: ['hhi', 'gini', 'shannon_entropy', 'mpr']
+      scorecardMetrics: ['hhi', 'gini', 'shannon_entropy', 'mpr']
     }
   },
   software: {
@@ -145,8 +141,7 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
       enabled: true,
       unit: 'month',
       compareTo: 'previous',
-      scorecardMetrics: ['hhi', 'entropy', 'max_power_ratio'],
-      snapshotMetrics: ['hhi', 'entropy', 'max_power_ratio', 'total_entities']
+      scorecardMetrics: ['hhi', 'entropy', 'max_power_ratio', 'total_entities']
     }
   },
   network: {
@@ -166,8 +161,7 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
       enabled: true,
       unit: 'month',
       compareTo: 'year-ago',
-      scorecardMetrics: ['hhi', 'nakamoto_coefficient', 'max_power_ratio'],
-      snapshotMetrics: [
+      scorecardMetrics: [
         'hhi',
         'nakamoto_coefficient',
         'max_power_ratio',
@@ -192,8 +186,7 @@ export const LAYER_CONFIG: Record<LayerKey, LayerConfig> = {
       enabled: true,
       unit: 'month',
       compareTo: 'year-ago',
-      scorecardMetrics: ['hhi', 'nakamoto_coefficient', 'entropy_1'],
-      snapshotMetrics: [
+      scorecardMetrics: [
         'hhi',
         'nakamoto_coefficient',
         'max_power_ratio',

@@ -13,7 +13,6 @@ import {
   RadioGroup,
   DoughnutCard,
   BinaryToggle,
-  MetricSnapshot,
   MetricScorecard,
   type Metric
 } from '@/components'
@@ -201,8 +200,7 @@ function GovernanceMetricsGrid({
   headerControl,
   tooltipExtraLines,
   tooltipEmptyLabel,
-  selectedSystems,
-  snapshot = false
+  selectedSystems
 }: {
   metrics: Metric[]
   data: DataEntry[]
@@ -214,22 +212,9 @@ function GovernanceMetricsGrid({
   tooltipExtraLines?: (point: DataEntry) => string[]
   tooltipEmptyLabel?: (point: DataEntry) => string | null
   selectedSystems?: Set<string>
-  // Show the per-chain snapshot panel above the charts.
-  snapshot?: boolean
 }) {
   return (
     <>
-      {snapshot && !error && (
-        <MetricSnapshot
-          layer="governance"
-          metrics={metrics}
-          data={data}
-          loading={loading}
-          selectedLedgers={selectedSystems}
-          contextLines={tooltipExtraLines}
-          emptyLabel={tooltipEmptyLabel}
-        />
-      )}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 w-full">
         {!error &&
           metrics.map((metric) => (
@@ -437,7 +422,6 @@ export function Governance() {
         loading={communityDiscussionLoading}
         error={communityDiscussionError}
         keyPrefix="community"
-        snapshot
         timeUnit="year"
         selectedSystems={allowedDiscussionSources}
         tooltipExtraLines={(point) =>
@@ -482,7 +466,6 @@ export function Governance() {
         loading={githubLoading}
         error={githubError}
         keyPrefix="github"
-        snapshot
         timeUnit="year"
         selectedSystems={selectedSystems}
         tooltipExtraLines={(point) =>
@@ -518,7 +501,6 @@ export function Governance() {
         loading={proposalLoading}
         error={proposalError}
         keyPrefix="proposal"
-        snapshot
         timeUnit="year"
         selectedSystems={selectedSystems}
         tooltipExtraLines={proposalTooltipLines}
@@ -661,7 +643,6 @@ export function Governance() {
         loading={ratificationDecentralisationLoading}
         error={ratificationDecentralisationError}
         keyPrefix="ratification-decentralisation"
-        snapshot
         timeUnit="year"
         selectedSystems={selectedSystems}
         tooltipExtraLines={(point) =>
