@@ -21,7 +21,6 @@ import { PanelHeader } from './PanelHeader'
 import { MetricDelta } from './MetricDelta'
 import { MetricBandBadge } from './MetricBandBadge'
 import { MetricValue } from './MetricValue'
-import { Sparkline } from './Sparkline'
 import { PeriodStepper } from './PeriodStepper'
 
 export type MetricScorecardRow = {
@@ -178,7 +177,6 @@ function CompactStat({
   unit,
   compareTo,
   context,
-  color,
   widths,
   picked
 }: {
@@ -188,11 +186,10 @@ function CompactStat({
   unit: PanelPeriod
   compareTo: PanelCompare
   context?: { period: number; since?: string }
-  color: string
   widths: CompactWidths
   picked: number | null
 }) {
-  const { series, latest, comparison } = latestStat(
+  const { latest, comparison } = latestStat(
     data,
     ledger,
     metric.metric,
@@ -204,14 +201,6 @@ function CompactStat({
     return <span className="text-sm text-base-content/30">—</span>
   return (
     <div className="flex items-center gap-1 whitespace-nowrap">
-      <div className="mr-0.5 w-6 shrink-0">
-        <Sparkline
-          series={series}
-          periods={series.map((p) => p.period)}
-          selected={latest.period}
-          color={color}
-        />
-      </div>
       {/* Fixed-width value (right-aligned) and change, so columns align. */}
       <span
         className="shrink-0 text-right text-base font-semibold"
@@ -265,7 +254,6 @@ function StackedLedger({
   context?: ReturnType<typeof rowContext>
   picked: number | null
 }) {
-  const color = getLedgerColor(ledger, layer)
   return (
     <li className="@container flex flex-col gap-2 px-3 py-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
@@ -287,7 +275,7 @@ function StackedLedger({
         }
       >
         {metrics.map((m) => {
-          const { series, latest, comparison } = latestStat(
+          const { latest, comparison } = latestStat(
             data,
             ledger,
             m.metric,
@@ -311,31 +299,22 @@ function StackedLedger({
                 )}
               </div>
               {latest?.value != null ? (
-                <>
-                  <div className="flex items-baseline gap-1.5">
-                    <MetricValue
-                      value={latest.value}
-                      decimals={m.decimals}
-                      className="text-base"
-                    />
-                    <MetricDelta
-                      metric={m.metric}
-                      current={latest.value}
-                      previous={comparison?.point}
-                      missingLabel={comparison?.missing}
-                      decimals={m.decimals}
-                      unit={unit}
-                      impliedSince={context?.since ?? ''}
-                    />
-                  </div>
-                  <Sparkline
-                    series={series}
-                    periods={series.map((p) => p.period)}
-                    selected={latest.period}
-                    color={color}
-                    className="h-5"
+                <div className="flex items-baseline gap-1.5">
+                  <MetricValue
+                    value={latest.value}
+                    decimals={m.decimals}
+                    className="text-base"
                   />
-                </>
+                  <MetricDelta
+                    metric={m.metric}
+                    current={latest.value}
+                    previous={comparison?.point}
+                    missingLabel={comparison?.missing}
+                    decimals={m.decimals}
+                    unit={unit}
+                    impliedSince={context?.since ?? ''}
+                  />
+                </div>
               ) : (
                 <span className="text-sm text-base-content/30">—</span>
               )}
@@ -638,7 +617,6 @@ export function MetricScorecard({
                                   unit={unit}
                                   compareTo={compareTo}
                                   context={context}
-                                  color={getLedgerColor(ledger, layer)}
                                   widths={widths[i]}
                                   picked={picked}
                                 />

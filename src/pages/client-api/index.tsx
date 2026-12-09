@@ -42,9 +42,9 @@ export function ClientApi() {
         description={
           <>
             This graph represents the estimated distribution of{' '}
-            <span className="italic">RPC traffic</span> across client API
-            providers over time. Shares are estimated per Tranco list date and
-            sum to 100% at each point.
+            <span className="italic"> traffic</span> across client API providers
+            over time. Shares are estimated per Tranco list date and sum to 100%
+            at each point.
           </>
         }
         imageSrc={LAYER_CONFIG.clientApi.cardImage}

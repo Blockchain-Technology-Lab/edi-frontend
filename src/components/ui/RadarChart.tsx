@@ -95,6 +95,8 @@ interface RadarChartProps {
   description?: string
   height?: number
   showExport?: boolean
+  // The table of scores beside the chart.
+  showScores?: boolean
   className?: string
 }
 
@@ -104,6 +106,7 @@ export function RadarChart({
   description = '',
   //height = 500,
   showExport = true,
+  showScores = true,
   className = ''
 }: RadarChartProps) {
   const { theme: resolvedTheme } = useContext(ThemeContext)
@@ -397,7 +400,14 @@ export function RadarChart({
 
       {/* Chart beside the scores and layer notes when the card is wide. */}
       <div className="@container">
-        <div className="grid gap-4 p-4 sm:p-6 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @4xl:gap-6">
+        {/* Chart 3:2 with the score table beside it; 2:1 without. */}
+        <div
+          className={`grid gap-4 p-4 sm:p-6 @4xl:gap-6 ${
+            showScores
+              ? '@4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'
+              : '@4xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'
+          }`}
+        >
           <div className="flex min-w-0 flex-col gap-3">
             <ProtocolToggleGroup
               items={data}
@@ -425,20 +435,22 @@ export function RadarChart({
           </div>
 
           <div className="flex min-w-0 flex-col gap-4">
-            <RadarScores
-              layers={chartData.labels}
-              platforms={visible}
-              hoveredProtocol={
-                highlighted === null ? null : data[highlighted]?.protocol
-              }
-              onHoverChange={(protocol) =>
-                setHoveredDatasetIndex(
-                  protocol === null
-                    ? null
-                    : data.findIndex((d) => d.protocol === protocol)
-                )
-              }
-            />
+            {showScores && (
+              <RadarScores
+                layers={chartData.labels}
+                platforms={visible}
+                hoveredProtocol={
+                  highlighted === null ? null : data[highlighted]?.protocol
+                }
+                onHoverChange={(protocol) =>
+                  setHoveredDatasetIndex(
+                    protocol === null
+                      ? null
+                      : data.findIndex((d) => d.protocol === protocol)
+                  )
+                }
+              />
+            )}
             <AccordionGroup
               items={EDI_LAYERS.map((layer) => ({
                 id: layer.name,

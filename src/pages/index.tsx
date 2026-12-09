@@ -54,6 +54,7 @@ export default function HomePage() {
           title="Decentralisation Compass"
           description="Navigating the layers of blockchain decentralisation"
           showExport={true}
+          showScores={false}
           className="w-full"
         />
       )}

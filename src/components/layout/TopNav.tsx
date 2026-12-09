@@ -56,7 +56,7 @@ export function TopNav() {
                   aria-label={item.label}
                   aria-current={active ? 'page' : undefined}
                   style={{ '--accent': item.color } as CSSProperties}
-                  className={`group flex h-9 items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-medium sm:h-auto sm:flex-col sm:gap-0.5 sm:py-1.5 transition-all duration-150 focus-visible:outline-2 focus-visible:outline-primary sm:px-1 sm:text-xs lg:flex-row lg:gap-2 lg:px-4 lg:text-sm ${
+                  className={`group flex h-9 items-center justify-center gap-1.5 rounded-lg px-1 text-xs font-medium sm:h-auto sm:flex-col sm:gap-0.5 sm:py-1.5 transition-all duration-150 focus-visible:outline-2 focus-visible:outline-primary sm:px-1 sm:text-xs lg:flex-row lg:gap-2 lg:px-2.5 lg:text-sm xl:px-4 ${
                     active
                       ? 'bg-base-200 px-3 font-semibold text-base-content'
                       : 'text-base-content/65 hover:bg-base-200/60 hover:text-base-content'
