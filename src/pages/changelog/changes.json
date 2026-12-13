@@ -132,7 +132,7 @@
     "icon": "Gavel"
   },
   {
-    "date": "2026-12-07",
+    "date": "2026-12-11",
     "title": "Client API layer released",
     "description": [
       "Initial release of the client API layer, describing the decentralisation of RPC traffic across client API providers.",
