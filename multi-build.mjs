@@ -106,17 +106,26 @@ function copyHtaccessFile(htaccessFile, outputDir) {
 function deployToAFS(localDir, afsDir) {
   console.log(chalk.green(`\n Deploying ${localDir} to ${afsDir}...`))
   // The trailing "/" on localDir copies dotfiles (.htaccess) too.
-  // -c compares file contents, not timestamps: every build gives all files a new
-  // timestamp, so a time-based check would re-copy everything on each deploy.
-  // --delete removes files no longer in the build (old hashed JS/CSS, renamed data),
+  // Plain copy: never reads files back from AFS, it just overwrites everything
+  // (includes dotfiles such as .htaccess).
+  fs.cpSync(localDir, afsDir, { recursive: true, force: true })
+  // Remove files no longer in the build (old hashed JS/CSS, renamed data),
   // so the AFS folder always matches the build exactly.
-  execSync(
-    `rsync -rlcv --delete --exclude '.DS_Store' ${localDir}/ ${afsDir}/`,
-    {
-      stdio: 'inherit'
-    }
-  )
+  pruneStaleFiles(localDir, afsDir)
   console.log(chalk.green(' Deployment to AFS successful.'))
+}
+
+function pruneStaleFiles(localDir, afsDir) {
+  for (const entry of fs.readdirSync(afsDir, { withFileTypes: true })) {
+    const localPath = `${localDir}/${entry.name}`
+    const afsPath = `${afsDir}/${entry.name}`
+    if (!fs.existsSync(localPath)) {
+      console.log(chalk.yellow(` Removing ${afsPath}`))
+      fs.rmSync(afsPath, { recursive: true, force: true })
+    } else if (entry.isDirectory()) {
+      pruneStaleFiles(localPath, afsPath)
+    }
+  }
 }
 
 async function prompt(question, defaultValue = '') {
