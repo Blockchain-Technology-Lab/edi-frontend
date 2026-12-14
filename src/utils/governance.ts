@@ -26,11 +26,23 @@ const GOVERNANCE_RATIFICATION_COLUMNS = [
   'shannon_entropy',
   'hhi'
 ]
-const GOVERNANCE_RATIFICATION_ACTIVITY_COLUMNS = ['n_approvers', 'n_proposals']
+const GOVERNANCE_RATIFICATION_ACTIVITY_COLUMNS = [
+  'n_approvers',
+  'n_proposals',
+  'total_entities'
+]
 // Per-role user/activity counts (GitHub and community discussion files).
-const GOVERNANCE_USER_ACTIVITY_COLUMNS = ['n_users', 'n_activities']
-// Tooltip-only counts in the proposal-authorship files.
-const GOVERNANCE_PROPOSAL_ACTIVITY_COLUMNS = ['n_proposals', 'n_authors']
+const GOVERNANCE_USER_ACTIVITY_COLUMNS = [
+  'n_users',
+  'n_activities',
+  'total_entities'
+]
+// Counts in the proposal-authorship files.
+const GOVERNANCE_PROPOSAL_ACTIVITY_COLUMNS = [
+  'n_proposals',
+  'n_authors',
+  'total_entities'
+]
 const GOVERNANCE_RATIFICATION_CORE_EDITOR_COLUMNS: Record<string, string> = {
   'serving editors approved': 'serving_editors_approved',
   'No approvals:': 'no_approvals'
@@ -346,6 +358,33 @@ export const GOVERNANCE_COMMUNITY_DISCUSSION_METRICS = [
       'The Herfindahl-Hirschman Index (HHI) measures concentration of contribution for the selected community role. Higher values indicate stronger concentration.'
   }
 ]
+
+// Shown below the four metric charts in each section.
+function totalEntitiesMetric(description: string) {
+  return {
+    metric: 'total_entities',
+    title: 'Total entities',
+    decimals: 0,
+    description
+  }
+}
+
+export const GOVERNANCE_COMMUNITY_DISCUSSION_TOTAL_ENTITIES =
+  totalEntitiesMetric(
+    'The number of distinct contributors in the selected community role, per year.'
+  )
+
+export const GOVERNANCE_GITHUB_TOTAL_ENTITIES = totalEntitiesMetric(
+  'The number of distinct contributors in the selected GitHub role, per year.'
+)
+
+export const GOVERNANCE_PROPOSAL_TOTAL_ENTITIES = totalEntitiesMetric(
+  'The number of distinct proposal authors, per year.'
+)
+
+export const GOVERNANCE_RATIFICATION_TOTAL_ENTITIES = totalEntitiesMetric(
+  'The number of distinct approvers on ratification pull requests in the selected approver scope and status, per year.'
+)
 
 export const GOVERNANCE_RATIFICATION_OVERVIEW_METRICS: Array<{
   metric: GovernanceRatificationOverviewMetric

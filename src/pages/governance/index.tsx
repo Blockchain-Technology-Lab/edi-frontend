@@ -19,6 +19,10 @@ import {
 import {
   GOVERNANCE_AUTHORSHIP_DOUGHNUTS,
   GOVERNANCE_COMMUNITY_DISCUSSION_METRICS,
+  GOVERNANCE_COMMUNITY_DISCUSSION_TOTAL_ENTITIES,
+  GOVERNANCE_GITHUB_TOTAL_ENTITIES,
+  GOVERNANCE_PROPOSAL_TOTAL_ENTITIES,
+  GOVERNANCE_RATIFICATION_TOTAL_ENTITIES,
   ORG_DISTRIBUTOR,
   GOVERNANCE_GITHUB_METRICS,
   GOVERNANCE_METRICS,
@@ -200,7 +204,9 @@ function GovernanceMetricsGrid({
   headerControl,
   tooltipExtraLines,
   tooltipEmptyLabel,
-  selectedSystems
+  selectedSystems,
+  totalEntitiesMetric,
+  children
 }: {
   metrics: Metric[]
   data: DataEntry[]
@@ -212,6 +218,10 @@ function GovernanceMetricsGrid({
   tooltipExtraLines?: (point: DataEntry) => string[]
   tooltipEmptyLabel?: (point: DataEntry) => string | null
   selectedSystems?: Set<string>
+  // Extra chart after the grid; its tooltip has one line per chain.
+  totalEntitiesMetric?: Metric
+  // More cards in the same grid, so they flow into the free cells.
+  children?: ReactNode
 }) {
   return (
     <>
@@ -231,6 +241,17 @@ function GovernanceMetricsGrid({
               selectedSystems={selectedSystems}
             />
           ))}
+        {!error && totalEntitiesMetric && (
+          <MetricsCard
+            metric={totalEntitiesMetric}
+            data={data}
+            loading={loading}
+            type="governance"
+            timeUnit={timeUnit}
+            selectedSystems={selectedSystems}
+          />
+        )}
+        {children}
       </div>
       {error && <div className="text-error mt-2">{error.message}</div>}
     </>
@@ -422,6 +443,7 @@ export function Governance() {
         loading={communityDiscussionLoading}
         error={communityDiscussionError}
         keyPrefix="community"
+        totalEntitiesMetric={GOVERNANCE_COMMUNITY_DISCUSSION_TOTAL_ENTITIES}
         timeUnit="year"
         selectedSystems={allowedDiscussionSources}
         tooltipExtraLines={(point) =>
@@ -466,6 +488,7 @@ export function Governance() {
         loading={githubLoading}
         error={githubError}
         keyPrefix="github"
+        totalEntitiesMetric={GOVERNANCE_GITHUB_TOTAL_ENTITIES}
         timeUnit="year"
         selectedSystems={selectedSystems}
         tooltipExtraLines={(point) =>
@@ -501,34 +524,40 @@ export function Governance() {
         loading={proposalLoading}
         error={proposalError}
         keyPrefix="proposal"
+        totalEntitiesMetric={GOVERNANCE_PROPOSAL_TOTAL_ENTITIES}
         timeUnit="year"
         selectedSystems={selectedSystems}
         tooltipExtraLines={proposalTooltipLines}
-      />
+      >
+        {/* Contributor Activity Concentration */}
+        {error ? (
+          <div className="text-error">{error.message}</div>
+        ) : (
+          GOVERNANCE_METRICS.map((metric) => (
+            <MetricsCard
+              key={`concentration-${metric.metric}`}
+              metric={metric}
+              data={data}
+              loading={loading}
+              type="governance"
+              timeUnit={selectedGranularity === 'yearly' ? 'year' : 'month'}
+              selectedSystems={selectedSystems}
+              headerControl={
+                <BinaryToggle
+                  labelA="Yearly"
+                  labelB="Half-yearly"
+                  value={selectedGranularity}
+                  valueA="yearly"
+                  valueB="half_yearly"
+                  onChange={setSelectedGranularity}
+                  ariaLabel="Toggle granularity"
+                />
+              }
+            />
+          ))
+        )}
+      </GovernanceMetricsGrid>
       {/* Ends - Proposal Decentralisation Merics*/}
-      {/* Start - Contributor Activity Concentration */}
-
-      <GovernanceMetricsGrid
-        metrics={GOVERNANCE_METRICS}
-        data={data}
-        loading={loading}
-        error={error}
-        keyPrefix="concentration"
-        timeUnit={selectedGranularity === 'yearly' ? 'year' : 'month'}
-        selectedSystems={selectedSystems}
-        headerControl={
-          <BinaryToggle
-            labelA="Yearly"
-            labelB="Half-yearly"
-            value={selectedGranularity}
-            valueA="yearly"
-            valueB="half_yearly"
-            onChange={setSelectedGranularity}
-            ariaLabel="Toggle granularity"
-          />
-        }
-      />
-      {/* Ends - Contributor Activity Concentration */}
       {/* Start - Authorship Distribution */}
       <MetricsTopCard
         title={'Authorship Distribution'}
@@ -643,6 +672,7 @@ export function Governance() {
         loading={ratificationDecentralisationLoading}
         error={ratificationDecentralisationError}
         keyPrefix="ratification-decentralisation"
+        totalEntitiesMetric={GOVERNANCE_RATIFICATION_TOTAL_ENTITIES}
         timeUnit="year"
         selectedSystems={selectedSystems}
         tooltipExtraLines={(point) =>
