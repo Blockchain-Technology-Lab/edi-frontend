@@ -131,8 +131,8 @@ export const GOVERNANCE_LEDGERS = [
         color: BASE_LEDGERS.ethereum.color
       }
     ]
-  },
-  {
+  }
+  /*{
     ...BASE_LEDGERS.cardano,
     proposalTrack: 'CIP',
     discussionSources: [
@@ -142,7 +142,7 @@ export const GOVERNANCE_LEDGERS = [
         color: BASE_LEDGERS.cardano.color
       }
     ]
-  }
+  } */
 ] as const
 
 type GovernanceDiscussionSource = {
@@ -155,7 +155,8 @@ type GovernanceDiscussionSource = {
 // discussionSources is its own distinct literal tuple type (one per
 // protocol), and declaring the result type upfront here is simpler than
 // getting flatMap's generics to unify them.
-export const GOVERNANCE_DISCUSSION_SOURCE_LEDGERS: GovernanceDiscussionSource[] = []
+export const GOVERNANCE_DISCUSSION_SOURCE_LEDGERS: GovernanceDiscussionSource[] =
+  []
 for (const ledger of GOVERNANCE_LEDGERS) {
   GOVERNANCE_DISCUSSION_SOURCE_LEDGERS.push(...ledger.discussionSources)
 }
